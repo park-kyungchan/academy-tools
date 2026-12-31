@@ -34,7 +34,10 @@ Search first, then fill. The cache is filled little by little with what a pupil 
    says what is left; ask again only when still too few fit. When `missing.attempts` is there, run its command before a claim that an item is new
    (`edu-ops assessments --student-key <key> --since <first class day> --fill`: one run, counts only; a read counts for its own day for 10 minutes only, so run it again shortly before the claim).
 3. `python3 scripts/selection_journal.py find <lecture_key>... --days <edu-lessons days directory>` for every candidate; read
-   each line it prints (issues, units, earlier choices with their results) or its `none`, and say what it changes.
+   each line it prints (issues, units, earlier choices with their results) or its `none`, and say what it changes. Run it also for the
+   items the search started from (`--like`, the pupil's wrong items): that is where an earlier choice with its result stands. Cite at
+   least one such choice when there is one, and reuse a unit that fits instead of writing it again. Keep the time of the run and the
+   places it printed: the `shown` line (section 4) needs both.
 4. Read the item: `edu-ops item-bank lectures <keys...>` (its row) and `edu-ops item-bank text <keys...> --type <obj|sbj|des>`.
    Refresh or record structural and reviewed tags (T2): `edu-ops item-bank tag recompute-rules [--unit <key> | --keys <csv>] [--type <t>]`,
    and record reviewed judgments with `edu-ops item-bank tag set <key> --type <t> --tag <t> --value <v> --status <agent_read|teacher_confirmed|rejected|unconfirmed> --method <m> --evidence <text> [--request <id>]` (never URLs, phones, emails or student names in `--evidence`).
@@ -59,14 +62,26 @@ A claim later found wrong is corrected to the teacher in the next message and re
 
 One private journal a selection: `<edu-lessons>/days/<YYYYMMDD>/selection-<monthly|clinic|homework>-<label>.jsonl`, mode 0600,
 one JSON object a line, appended, never edited (a correction is a new line). Fields and refusals: `references/journal-format.md`.
-- `issue`: in the same turn an item-data issue is told to the teacher (code, detail, source, impact).
+- `shown`: one line a candidate, in the turn it is proposed: the slot, when `find` ran, the places read (`cites`: every earlier issue
+  line of the item, each reused unit, each cited choice), its `examtext_key` and, for a set item, the passage and the kept sub-items.
+  When the teacher asks for more evidence, show it and append the line again with `asked`.
+- `issue`: in the same turn an item-data issue is told to the teacher (code, detail, source, impact), with `told_at` and who found it
+  (`found_by`: `teacher` when the teacher saw what you missed).
 - `unit`: a separating step the teacher saw, so the next selection can reuse it.
 - `choice`: the teacher's choice of a slot with its reason (or `reason_unavailable`) and the key of the teacher's verified
   request (`ap request`); a slot taken back is a `withdrawn` line.
-- `result`: after grading, per slot, only from an LMS read (paper, ordinal, correct, total, student keys of wrong answers).
+- `printed`: after looking at the rendered pages of a paper, before it goes to print: its item keys and the passages seen on it.
+- `write`: each LMS write of the session: route, `planSha256`, the key and time of the teacher's request, and the readback.
+- `result`: after grading, per slot (ordinal, correct, total, student keys of wrong answers), from an LMS read (`paper <n>`) or, for a
+  paper the teacher marked by hand, from the teacher's marking (`marking <YYYYMMDD>`, the day whose file holds it); never from a guess.
 Sources are typed tokens: `text <key>`, `card <variant> <key>`, `lectures <key>`, `paper <n>`, `corpus <path:a-b>`; never a URL.
 
 ## 5. Before the session ends
 
 `python3 scripts/selection_journal.py check <journal> --names <private names file>`: every refused line is answered by a new,
 corrected line (the refused one stays); report to the teacher the slots with their current choice and any stale result.
+
+`python3 scripts/selection_journal.py session <journal> --days <edu-lessons days directory> --attempts /var/lib/academy-gated-writes/attempts.jsonl`:
+run it before a paper is saved or printed and again at the end. Repair what a `gap` names (a missing line is appended, a split set is
+shown whole; one that is dropped instead stays counted as shown split); a gap that is true and cannot be repaired is told to the
+teacher, never written away.

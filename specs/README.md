@@ -9,6 +9,7 @@ type or module is a rule.
 | Specification | Contract of |
 | --- | --- |
 | [check.md](check.md) | The repository's check `./check`: its modes, the parts each runs, its lines, skips and package cache |
+| [item-selection/journal.md](item-selection/journal.md) | The report `selection_journal.py session` on one item selection, and the journal lines it counts |
 | [edu/lesson.md](edu/lesson.md) | The lesson command `edu lesson` (crate `crates/edu`) |
 | [host/install-record.md](host/install-record.md) | The record the host installers `scripts/deliver-host.sh` and `install-worker.sh` append for each installation, and their `--status` |
 | [academy-memory/inquiry.md](academy-memory/inquiry.md) | The `academy_memory` version 4 schema and `edu-academy-memory` CLI contract: `inquiry` lifecycle, reminder kinds, `brief` open inquiries, `scan` and PII guard, `EDU_ACADEMY_SESSION`, `sql_student_brief` `open_inquiries`, and host install rollback |
