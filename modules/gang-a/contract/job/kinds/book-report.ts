@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { EFFECT_RULES } from "../../effect/rules.ts";
 import { PUPILS, TODAY } from "../../invented/class.ts";
+import { endsTerm, termVolumes, type TermEnd } from "../../rules/term-end.ts";
 import { CLINIC_KINDS, isFinished, type Verdict } from "../../vocabulary.ts";
 import { job, type Fixture } from "../kind.ts";
 import { digits, failed, main, objectOf, pupilDay, refusedOf, sha, show, text, toWhom } from "../parts.ts";
@@ -108,6 +109,7 @@ export function computeBookGaps(
   work: readonly z.infer<typeof workRow>[],
   noAdvanced: boolean,
   volume: number,
+  end: TermEnd = "unknown",
 ): BookGaps {
   const sorted = [...units].sort((a, b) => a.position - b.position || a.key.localeCompare(b.key));
   const smalls = sorted.filter((u) => u.level === "small");
@@ -169,7 +171,8 @@ export function computeBookGaps(
 
   const hasBookTotal = work.some((w) => w.what === "sitting" && w.kind === "book_unit_test" && w.state === "graded");
   const hasUnitTotal = work.some((w) => w.what === "sitting" && w.kind === "lms_unit_test" && w.state === "graded");
-  const certificationRequired = volume === 2;
+  // Where the list of books does not say which volume ends the term, a second volume still calls for the test.
+  const certificationRequired = end === "yes" || (end === "unknown" && volume === 2);
   const hasCertification = work.some((w) => w.what === "sitting" && w.kind === "certification" && w.state === "graded");
 
   return {
@@ -223,9 +226,9 @@ export default job<Input, Facts, Edits, Content>({
   derive: (i, f, e) => {
     const units = f.units ?? [];
     const work = f.work ?? [];
-    const volume = f.book_info?.[0]?.volume ?? 0;
+    const book = f.book_info?.[0];
     const noAdvanced = (f.board ?? []).some((r) => r.part === "exception" && r.kind === "daily_test_advanced");
-    const gaps = computeBookGaps(units, work, noAdvanced, volume);
+    const gaps = computeBookGaps(units, work, noAdvanced, book?.volume ?? 0, book ? endsTerm(book, termVolumes()) : "unknown");
     const titleOf = new Map(units.map((u) => [u.key, u.title]));
     const parentOf = new Map(units.map((u) => [u.key, u.parent]));
 

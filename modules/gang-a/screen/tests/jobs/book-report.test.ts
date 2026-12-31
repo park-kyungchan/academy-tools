@@ -7,6 +7,7 @@ import { conform } from "../../../contract/job/conform.ts";
 import { draftOf } from "../../../contract/job/drawn.ts";
 import bookReportKind, { computeBookGaps } from "../../../contract/job/kinds/book-report.ts";
 import { storeRef, studentBookKey } from "../../../contract/keys.ts";
+import { endsTerm, termVolumes } from "../../../contract/rules/term-end.ts";
 import type { Press } from "../../../contract/messages/press.ts";
 import { memoryStore } from "../../../contract/schema/try/rules.ts";
 import { answerTo, fromPress } from "../../../contract/store/from-press.ts";
@@ -273,6 +274,37 @@ test("Q71 after second volume of a term, certification report is offered and mis
   }, { go_on: false, version: "v1" });
   const certWords = JSON.stringify(bookReportKind.view(dWithCert as never, "pc"));
   expect(certWords).toContain("br.cert_ready");
+});
+
+test("Q71 the last volume of the term calls for the certification test, whatever its number; an unread one is never guessed", () => {
+  const of = (series: string, volume: number, term = 1) => ({ series, grade: "E5", term, volume });
+  const list = [of("Solo", 1), of("Pair", 1), of("Pair", 2), of("Trio", 1), of("Trio", 2), of("Trio", 3), of("Solo", 1, 2), of("Solo", 2, 2)];
+  const required = (b: ReturnType<typeof of>, from = list): boolean => computeBookGaps([], [], false, b.volume, endsTerm(b, from)).certificationRequired;
+  // The only volume of its term, although the other term of the series has two.
+  expect([endsTerm(of("Solo", 1), list), required(of("Solo", 1))]).toEqual(["yes", true]);
+  expect([endsTerm(of("Pair", 1), list), required(of("Pair", 1))]).toEqual(["no", false]);
+  expect([endsTerm(of("Pair", 2), list), required(of("Pair", 2))]).toEqual(["yes", true]);
+  expect([endsTerm(of("Trio", 2), list), required(of("Trio", 2))]).toEqual(["no", false]);
+  expect([endsTerm(of("Trio", 3), list), required(of("Trio", 3))]).toEqual(["yes", true]);
+  // Not in the list, no list, no number: unknown, and then only a second volume calls for the test, as before.
+  expect([endsTerm(of("Other", 1), list), endsTerm(of("Solo", 1), []), endsTerm(of("Solo", 0), list)]).toEqual(["unknown", "unknown", "unknown"]);
+  expect([required(of("Other", 1)), required(of("Other", 2)), required(of("Solo", 0))]).toEqual([false, true, false]);
+});
+
+test("Q71 the list of books is read, and the view follows it for each numbered volume", () => {
+  const list = termVolumes();
+  expect(list.length).toBeGreaterThan(0);
+  for (const v of list) {
+    const last = Math.max(...list.filter((x) => x.series === v.series && x.grade === v.grade && x.term === v.term).map((x) => x.volume));
+    const d = draftOf(bookReportKind, INPUT_ZZ02, {
+      report: { key: ZZ02, revision: "r1", props: { state: "draft", missing: [] } },
+      pdf: PDF_OK,
+      book_info: [{ key: "b-listed", title: "A listed book", ...v }],
+      work: [],
+      units: [],
+    }, { go_on: false, version: "v1" });
+    expect(JSON.stringify(bookReportKind.view(d as never, "pc")).includes("br.cert_missing")).toBe(v.volume === last);
+  }
 });
 
 const ZZ02_IN = { student: DENEB, day: TODAY, report: ZZ02, name: PUPILS.deneb.name, title: "Lantern 1-1", course: "900000001002", book: "900000002002" };
