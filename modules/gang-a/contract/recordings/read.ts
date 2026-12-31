@@ -20,8 +20,9 @@ export interface Recording {
 /**
  * A review token is a digest of a plan, and behind that name a digest looks like a live key to the guard of a repository.
  * So on disk each says that it is invented; whoever reads a recording gets the form that the program really prints.
+ * Only the two forms that the anonymiser makes are marked: a real digest that slipped through stays bare, and the guard refuses it.
  */
-export const written = (text: string): string => text.replace(/("reviewToken":")([0-9a-f]{64}")/g, "$1invented-$2");
+export const written = (text: string): string => text.replace(/("reviewToken":")((?:(?:ab){31}[0-9]{2}|([0-9a-f]{4})\3{15})")/g, "$1invented-$2");
 const printed = (text: string): string => text.replace(/("reviewToken":")invented-([0-9a-f]{64}")/g, "$1$2");
 const read = (name: string): Recording[] => JSON.parse(printed(readFileSync(join(import.meta.dir, name), "utf8"))) as Recording[];
 /** Every meaning, from the real program against the invented servers of its own tests. */
