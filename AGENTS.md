@@ -35,7 +35,7 @@ Any contract change must state so in the PR and include a test that fails on the
 
 ## This repository is public
 
-- **Never commit** credentials, tokens, a name or a record of a student, a parent or a colleague, a real payload, the contents of a real book, an address, a login or a project id of a real host, or a description of a weakness in a system that others run. Every fixture is invented. What is pushed once stays public, also after it is deleted.
+- **Never commit** credentials, tokens, a name or a record of a student, a parent or a colleague, a real payload, the contents of a real book, an address (the learning system's public one apart), a login or a project id of a real host, or a description of a weakness in a system that others run. Every fixture is invented. What is pushed once stays public, also after it is deleted.
 - **Workflows** take no secret, hold `contents: read`, use hosted standard runners and never `pull_request_target`; what a run prints or uploads is open to everybody (`content/tests/test_workflows_public.py`).
 - **Real books**: `modules/academy-workbench/tools/edu-ops/data/` holds invented books for the tests. An installation takes the real ones from `EDU_OPS_TEXTBOOK_DIR` on the server and refuses the invented ones or none (`specs/edu-ops/real-books.md`).
 - **Programs of the LMS's pages** are the vendor's and stay out. The tests use invented ones (`apps/academy/dc-gang-a/tests/lms/inventedPagePrograms.ts`) with pins of their own; the production pins are held to the real programs by `lmsPagePins.test.ts`, which skips that test openly where `ACADEMY_LMS_PAGE_DIR` (default `/root/workspace/private/lms-page-source`) is absent. After a change of a pin, run it where they are.

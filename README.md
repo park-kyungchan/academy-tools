@@ -3,9 +3,10 @@
 Tools that one mathematics teacher uses for his lessons at an academy in Korea: reading and preparing papers, writing the record of a
 lesson, keeping a student's memory, and the page he works on in class. They run on his own server; they are of no use without it.
 
-**No student is in here.** Every name, record, score, book and address in this repository is invented. Records of real students,
-the contents of real books, credentials and the settings of the server lie on the server alone, outside every repository, and
-never enter an issue, a pull request or a log. Found something that looks real? Please tell the owner in private instead of opening an issue.
+**No student is in here.** Every person, record, score and book in this repository is invented. Three things are not: the public web
+address of the academy's learning system with the forms of its requests, because the tools speak to it with the teacher's own login;
+some printed codes of papers; and dated rules that the teacher gave for his own work. Records of real students, the
+contents of real books, credentials and the settings of the server lie on the server alone, outside every repository, and never enter an issue, a pull request or a log. Found something that looks real? Please tell the owner in private instead of opening an issue.
 
 | Part | What it is |
 | --- | --- |
