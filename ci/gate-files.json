@@ -1,0 +1,18 @@
+{
+  "paths": [
+    "ci/**",
+    ".github/**",
+    "check",
+    "REVIEW.md",
+    "AGENTS.md",
+    "Cargo.toml",
+    "Cargo.lock",
+    ".gitignore",
+    "scripts/**",
+    "deploy/**",
+    "ontology/**",
+    "crates/**",
+    "apps/**",
+    "modules/**"
+  ]
+}

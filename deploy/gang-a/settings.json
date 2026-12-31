@@ -1,0 +1,4 @@
+{
+  "service": ["socket", "ont", "store", "state", "page", "origin", "logins", "effects", "journal", "presses", "first_day", "runner", "runner_says", "clinic_from_wrong_counts", "by_hand"],
+  "runner": ["ont", "store", "state", "plans", "edu_ops", "drive_upload", "worker", "effects", "presses", "addresses", "socket", "runner_says"]
+}

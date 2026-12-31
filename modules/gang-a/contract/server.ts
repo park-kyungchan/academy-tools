@@ -1,0 +1,21 @@
+/** What the service and the runner import beside `index.ts`: digests, the store's actions, the words to edu-ops. */
+export * from "./effect/approval.ts";
+export * from "./effect/store.ts";
+export * from "./effect/restore.ts";
+export { TRACES, traceFits } from "./effect/trace.ts";
+export { carryOut, eventOf, ledgerSays, lookAgain, tellLedger, type Attempt, type Looking, type Run, type Tell, type Told, type Tools } from "./job/carry-out.ts";
+export { bytesOf, draftOf, drawn, type Bytes } from "./job/drawn.ts";
+export { gather, Readings, type Asked, type Gathered, type Sources } from "./job/gather.ts";
+export * from "./job/print-item.ts";
+export { effectOf, jobOf, JOBS } from "./job/registry.ts";
+export { scratch, sweep } from "./job/scratch.ts";
+export * from "./job/search.ts";
+export * from "./job/unbuilt.ts";
+export * from "./ops/table.ts";
+export * from "./store/books.ts";
+export * from "./store/content.ts";
+export * from "./store/from-press.ts";
+export * from "./store/from-results.ts";
+export { gradeWhatIsChecked, isOut, paperMarked } from "./store/marks.ts";
+export type { Batch, BatchAnswer, StoredObject } from "./store/memory.ts";
+export { isDaily, sheetOf, wholeSheets } from "./store/papers.ts";

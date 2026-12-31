@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Both languages stand in each text, because he sees both at once. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="app">Gang-A</string>
+    <string name="again">다시 · Again</string>
+    <string name="photo_lost">사진이 전해지지 않았습니다. 다시 찍어 주세요.\nThe photo was lost. Please take it again.</string>
+    <string name="by_itself">연결되면 저절로 다시 열립니다.\nIt opens by itself when it is back.</string>
+
+    <string name="tailscale">Tailscale이\n꺼져 있습니다\n\nTailscale is off</string>
+    <string name="tailscale_do">Tailscale 앱을 열고 연결을 켜세요.\nOpen the Tailscale app and connect.</string>
+    <string name="line">인터넷이\n끊겼습니다\n\nNo internet</string>
+    <string name="line_do">와이파이나 모바일 데이터를 켜세요.\nTurn on Wi-Fi or mobile data.</string>
+    <string name="server">서버가\n답하지 않습니다\n\nThe server is away</string>
+    <string name="server_do">휴대폰은 괜찮습니다. 잠시 기다리세요. 급하면 PC에서 터미널로 일하세요.\nYour phone is fine. Wait a little; if it is urgent, work in the terminal on the PC.</string>
+    <string name="login">이 계정은\n들어갈 수 없습니다\n\nThis login may not enter</string>
+    <string name="login_do">Tailscale 앱에서 선생님 계정으로 로그인했는지 보세요.\nSee in the Tailscale app that you are signed in with your own account.</string>
+</resources>

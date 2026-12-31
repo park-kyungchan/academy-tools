@@ -1,0 +1,8 @@
+/* The four corners are marked, so that a picture shows whether the page has the whole screen. */
+html, body { margin: 0; height: 100%; }
+body { font: 20px/1.4 sans-serif; background: #fff4dc; color: #10302b; border: 6px solid #ff5a36; box-sizing: border-box; overflow: hidden; }
+#app { position: fixed; inset: 6px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; gap: 4px;
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+h1 { margin: 0; font-size: 24px; overflow: hidden; }
+input { font: inherit; width: 100%; height: 48px; flex: none; box-sizing: border-box; border: 2px solid #10302b; }
+img { position: fixed; right: 8px; top: 40%; width: 20px; height: 20px; }

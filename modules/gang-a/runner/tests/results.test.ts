@@ -1,0 +1,491 @@
+/** Results of the LMS over page, service and runner together (contract R57, Q86 of jobs.md). */
+import { afterAll, afterEach, expect, setDefaultTimeout, test } from "bun:test";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { answer, modes } from "../../contract/fake/edu-ops.ts";
+import { BOOKS, PUPILS, TODAY, UNITS } from "../../contract/invented/class.ts";
+import { scratch, sweep } from "../../contract/job/scratch.ts";
+import { recordKey, sectionStateKey, storeRef } from "../../contract/keys.ts";
+import type { Edition, Unit } from "../../contract/store/books.ts";
+import type { ItemRow, TestRow } from "../../contract/store/from-results.ts";
+import { digestOf } from "../files.ts";
+import { RANK, Turns } from "../resources.ts";
+import { Results } from "../results.ts";
+import { Both } from "./both.ts";
+import { row } from "./presses.ts";
+
+setDefaultTimeout(60_000);
+const open: Both[] = [];
+afterEach(async () => { for (const b of open.splice(0)) await b.close(); });
+afterAll(sweep);
+const both = async (ready: (b: Both) => void = () => {}): Promise<Both> => { const b = new Both(); open.push(b); b.results = true; b.tests = []; ready(b); return await b.open(); };
+const { vega, rigel, mira } = PUPILS, S = 1000, MINUTE = 60 * S;
+const item = (ordinal: number, result: string, type = "obj"): ItemRow => ({ ordinal, lectureKey: `9100000000${ordinal}`, patNo: "920000000001", patName: "A type", type, difficulty: 2, maxScore: 10, result });
+/** Three wrong and a written answer that nobody has marked, which the LMS counts as right. */
+const five = (more: Partial<TestRow> = {}): TestRow => ({ ass_no: "1005", testing_no: "930000000001", paper_no: "940000000001", paper_title: `[DailyTest] 1-1. Prime factors - ${vega.name}`, taken_date: TODAY, score: 40, correct_count: 2, item_count: 5, wrong_ordinals: "1,2,3", items: [item(1, "X"), item(2, "X"), item(3, "X"), item(4, "O", "des"), item(5, "O")], ...more });
+const reads = async (b: Both, student?: string): Promise<{ results: { student: string }[] }> => (await (await b.ask("/api/read", student === undefined ? {} : { student })).json()) as { results: { student: string }[] };
+const line = async (b: Both, student: string) => (await b.board()).results.find((r) => r.student === student);
+/** The runner lives until the pupil was read in the last minute, or until it says this code. */
+async function until(b: Both, student: string, code?: string): Promise<void> {
+  for (let n = 0; n < 400; n++) { const r = await line(b, student); if (r && r.code === code && (code !== undefined || Date.parse(r.at) >= b.now - MINUTE)) return; await b.live(3); await Bun.sleep(2); }
+  throw new Error("it was not read");
+}
+const since = (b: Both, who = vega): string[] => b.asked.filter((a) => a[0] === "assessments" && a[1] === who.lms).map((a) => a.find((x) => x.startsWith("--since="))!.slice(8));
+const rowsOf = async (b: Both, sitting: string) => (await b.board()).rows.filter((r) => r.part === "item" && r.key.startsWith(`${sitting}|`)).map((r) => [r.n, r.state]).sort();
+/** Orrery as the structure files would have it, with a paper number for its first section. */
+const ORRERY: Edition = { code: "ZZ01", courseKey: BOOKS[0].course, label: BOOKS[0].title, name: BOOKS[0].title, id: null, workbook: false, revision: "", curriculum: "", skipped: 0,
+  units: UNITS.filter((u) => u.edition === "ZZ01").map((u, i): Unit => ({ key: u.key, parent: u.parent, level: u.level, title: u.title, no: u.no, position: i + 1, chapter: "1", code: u.no, ...(u.key === "ZZ01|11|1" ? { paper: "940000000011" } : {}) })) };
+
+test("Q86, R57 (a) three wrong and an unmarked one stand on the board after one opening, without a press; the same reading again writes nothing", async () => {
+  const b = await both();
+  await b.board(); await until(b, vega.key);
+  b.tests = [five()]; b.now += 10 * MINUTE;
+  const seq = b.dump();
+  await reads(b, vega.key); await until(b, vega.key);
+  await b.until("the board has them", async () => (await rowsOf(b, "lms:930000000001")).length === 4);
+  expect(await rowsOf(b, "lms:930000000001")).toEqual([[1, "open"], [2, "open"], [3, "open"], [4, "ungraded"]]);
+  const kept = b.dump();
+  expect(kept).toBeGreaterThan(seq);
+  b.now += 10 * MINUTE;
+  await reads(b, vega.key); await until(b, vega.key);
+  expect(b.dump()).toBe(kept);
+  // Never read: since the first day with this teacher. Then since the day before the last whole reading.
+  expect(since(b)).toEqual([vega.from, "2027-01-10", "2027-01-10"]);
+  expect((await line(b, vega.key))?.code).toBeUndefined();
+});
+
+test("R86 the pupils of a lesson part are read one after the other when it begins, once; one opened again within five minutes is not read again", async () => {
+  const b = await both();
+  await b.board();
+  for (const p of [vega, rigel, mira]) await until(b, p.key);
+  const n = b.asked.length;
+  await b.board(); await reads(b, vega.key); await b.live(60);
+  expect([b.asked.length, new Set(since(b).concat(since(b, rigel), since(b, mira))).size]).toEqual([n, 2]);
+  // The answer to "Read today" does not wait; what stands is told with its time, also after a new start of the service.
+  const first = (await b.board()).results;
+  b.now += 6 * MINUTE;
+  const held: (() => void)[] = [];
+  b.before = (argv) => (argv[0] === "assessments" ? new Promise<void>((r) => { held.push(r); }) : undefined);
+  try {
+    const told = (await reads(b)).results as typeof first;
+    expect(told.filter((r) => r.at !== "")).toEqual(first.map((r) => ({ ...r, asked: told[0]!.asked!, by: "press" })));
+    expect(told.every((r) => r.asked !== undefined && r.by === "press")).toBe(true);
+  } finally {
+    b.before = null;
+    for (const r of held.splice(0)) r();
+  }
+  for (const p of [vega, rigel, mira]) await until(b, p.key);
+  expect(since(b)).toHaveLength(2);
+  // A reading that is still asked for or under way is begun anew by the next start (R94), so this waits until none is.
+  const waits = async (): Promise<number> => (await b.board()).results.filter((r) => r.asked !== undefined || r.begun !== undefined || r.again !== undefined).length;
+  for (let n = 0; n < 400 && (await waits()) > 0; n++) { await b.live(3); await Bun.sleep(2); }
+  expect(await waits()).toBe(0);
+  const was = (await b.board()).results;
+  await b.service.stop(); await b.serve();
+  expect((await b.board()).results).toEqual(was);
+});
+
+test("R57 (b) a wrong answer in a section that he called done: the section stays done, the answer is open work", async () => {
+  const b = await both((x) => { x.books = { ofCourse: (c) => (c.courseKey === ORRERY.courseKey ? ORRERY : null), ofPaper: () => null }; x.tests = [five({ ass_no: "1002", paper_no: "940000000011" })]; }), state = sectionStateKey(vega.key, "ZZ01|11|1"), was = b.store.m.get("section_state", state)!.props;
+  await reads(b, vega.key); await until(b, vega.key);
+  expect(b.store.m.get("sitting", "lms:930000000001")?.props["section"]).toEqual(storeRef("book_unit", "ZZ01|11|1"));
+  expect([was["state"], b.store.m.get("section_state", state)!.props["state"]]).toEqual(["done", "done"]);
+  await b.until("open work", async () => (await rowsOf(b, "lms:930000000001")).filter(([, s]) => s === "open").length === 3);
+});
+
+test("R57 the sections of a book are read while it is in use, and of a finished one until its report is handed in or left out", async () => {
+  const b = await both(), him = storeRef("student", vega.key), bound = (no: string): unknown => storeRef("textbook_binding", `${vega.key}|${no}`), act = (tap: string, action_type: string, parameters: Record<string, unknown>): void => expect(b.store.write({ request_id: tap, actions: [{ request_id: "1", action_type, parameters }] }, b.utc)).toMatchObject({ ok: true });
+  const books = async (): Promise<string[]> => { const from = b.asked.length; b.now += 10 * MINUTE; await reads(b, vega.key); await until(b, vega.key); return b.asked.slice(from).map((a) => a.join(" ")).filter((c) => /(^|[ =])770( |$)/.test(c)); };
+  // The pupils of the lesson part are read as it begins: those readings were asked for before anything here, so they end first.
+  await b.board();
+  for (const p of [vega, rigel, mira]) await until(b, p.key);
+  act("bind-1", "bind_textbook", { binding: bound("770"), student: him, book_no: "770", course_key: ORRERY.courseKey, book_label: ORRERY.label, status: "active" });
+  expect(await books()).toHaveLength(1);
+  act("bind-2", "retire_binding", { student: him, binding: bound("770") });
+  expect(await books()).toHaveLength(0);
+  act("bind-3", "end_book", { this: storeRef("student_book", `${vega.key}|ZZ01`), state: "finished", until_on: TODAY });
+  expect(await books()).toHaveLength(1);
+});
+
+test("R57 (c) two pupils are being read when he presses [Save]: his save is next, and the reading goes on behind it", async () => {
+  const b = await both((x) => { x.world.rows[`${vega.lms}|${TODAY}`] = {}; });
+  await b.press({ do: "write_record", tap: "tap-res-write", student: vega.key, day: TODAY, text: { progress: "Common divisors", homework: "- step 1", lesson_memo: "", attendance: "Y" } }, [`lesson_record:${recordKey(vega.key, TODAY)}`]);
+  const v = await b.record({ student: vega.key, day: TODAY }, "tap-res-save"), from = b.asked.length;
+  let pressed = "";
+  b.before = async (argv) => { if (argv[0] !== "assessments" || pressed) return; pressed = "now"; const a = await b.send(v, "tap-res-save"); pressed = a.is === "kept" ? a.is : JSON.stringify(a); };
+  await reads(b, rigel.key); await reads(b, mira.key);
+  await b.live(60, () => pressed !== "");
+  await b.until("his press is answered", () => pressed !== "now");
+  await b.live(120);
+  const calls = b.asked.slice(from).map((a) => a[0]!), held = calls.indexOf("assessments"), save = b.asked.slice(from).findIndex((a) => a.join(" ").startsWith("dailyrecord apply"));
+  expect(pressed).toBe("kept");
+  expect(b.effect("tap-res-save").state).toBe("confirmed");
+  // From the reading that was on its way to his save there are only calls of his save.
+  // The look at his DailyTest directly before the save is one of them, since the record has the code that was counted (R48).
+  expect(b.asked.slice(from).slice(held + 1, save + 1).every((a) => a[0] === "dailyrecord" || (a[0] === "assessments" && a.join(" ").includes(vega.lms)))).toBe(true);
+  expect(calls.slice(save + 1)).toContain("assessments");
+  for (const p of [rigel, mira]) { await b.until("they are read", async () => ((await line(b, p.key))?.at ?? "") !== ""); expect((await line(b, p.key))!.code).toBeUndefined(); }
+});
+
+test("Q86 killed between any two batches, the next reading completes it", async () => {
+  const tests = [five(), five({ testing_no: "930000000002", paper_no: "940000000002" })], whole = await both((x) => { x.tests = tests; });
+  const keys = (b: Both): string[] => ["sitting", "attempt_item", "item", "item_type"].flatMap((t) => b.store.m.keys(t)).sort();
+  await reads(whole, vega.key); await until(whole, vega.key);
+  const all = keys(whole);
+  for (let n = 1; ; n++) {
+    const b = await both((x) => { x.tests = tests; }), write = b.store.write.bind(b.store);
+    let kept = 0;
+    b.store.write = (x, now) => { if (x.request_id.startsWith("read-") && ++kept > n) throw new Error("killed"); return write(x, now); };
+    await reads(b, vega.key); await b.live(20);
+    if (kept <= n) { expect(n).toBeGreaterThan(2); break; }
+    await until(b, vega.key, "not_known_yet");
+    expect(keys(b).length).toBeLessThan(all.length);
+    b.store.write = write;
+    await b.halt(); await b.run();
+    b.now += MINUTE;
+    await reads(b, vega.key); await b.live(60);
+    expect({ n, keys: keys(b) }).toEqual({ n, keys: all });
+  }
+});
+
+test("R48 a report that an unmarked answer stopped: the reading follows at once, and he finds the answer to mark", async () => {
+  const b = await both((x) => { x.world.rows[`${vega.lms}|${TODAY}`] = { ...row }; });
+  await reads(b, vega.key); await until(b, vega.key);
+  const v = await b.view("study_report", { student: vega.key, day: TODAY }, { total: "A" });
+  b.tests = [five()];
+  await b.send(v, "tap-res-report");
+  await b.live(60);
+  expect(b.end("tap-res-report")).toEqual(["refused", "score_not_marked", "[DailyTest] 1-1. Prime factors"]);
+  await b.until("it is read", async () => { await b.live(3); return (await rowsOf(b, "lms:930000000001")).length === 4; });
+  expect(b.asked.filter((a) => a[0] === "assessments" && a[1] === vega.lms).at(-1)).toContain("--fresh");
+});
+
+test("R57 fifty tests or more, some without their items: he reads why, and the next reading begins at the oldest that lacks them", async () => {
+  const b = await both((x) => { x.tests = Array.from({ length: 52 }, (_, i) => five({ testing_no: `9300000001${10 + i}`, paper_no: `9400000001${10 + i}`, taken_date: `2026-${i < 26 ? "10" : "11"}-${String(1 + (i % 26)).padStart(2, "0")}`, ...(i === 7 ? { items: [] } : {}) })); });
+  await reads(b, vega.key); await until(b, vega.key, "too_many_at_once");
+  await reads(b, vega.key); await b.live(900, () => since(b).length > 1);
+  expect(since(b)).toEqual([vega.from, "2026-10-08"]);
+});
+
+test("R57 a store that came back from a dump has lost what was read: it is read from the first day again", async () => {
+  const b = await both((x) => { x.tests = [five()]; }), dump = b.dump();
+  await reads(b, vega.key); await until(b, vega.key);
+  b.restore(dump);
+  await b.live(60);
+  await b.until("the store is here", async () => (await b.board()).store === "here");
+  await reads(b, vega.key);
+  await b.until("it is read again", async () => { await b.live(3); return b.store.m.get("sitting", "lms:930000000001") !== null; });
+  expect(new Set(since(b))).toEqual(new Set([vega.from]));
+});
+
+test("R57 without a runner, and with an account that is busy, the results stay as old as they are and say why", async () => {
+  const b = await both();
+  await reads(b, vega.key); await until(b, vega.key);
+  const at = (await line(b, vega.key))!.at;
+  await b.halt(); b.now += 10 * MINUTE;
+  await reads(b, vega.key);
+  await b.until("it says why", async () => (await line(b, vega.key))?.code !== undefined);
+  expect(await line(b, vega.key)).toMatchObject({ student: vega.key, at, code: "not_known_yet" });
+  // The runner is back: what could not be read is read, without a press.
+  await b.run(); await until(b, vega.key);
+  // Gone and back before anybody saw that it was away: the same.
+  const says = b.read("says");
+  await b.halt(); writeFileSync(b.path("says"), says); b.now += 10 * MINUTE;
+  await reads(b, vega.key);
+  await b.until("it says why", async () => (await line(b, vega.key))?.code !== undefined);
+  await b.run(); await until(b, vega.key);
+});
+
+test("G17 a page of a file comes as a picture, the card of an item is fetched once, and another file or address gives nothing", async () => {
+  const b = await both(), at = join(scratch("pdf"), "x.pdf");
+  let fetched = 0;
+  b.web = () => { fetched++; return Promise.resolve(new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]))); };
+  writeFileSync(at, "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 72 72]>>endobj\ntrailer<</Root 1 0 R>>\n");
+  b.files.keep(at);
+  const get = async (path: string) => { const r = await b.ask(path); return [r.status, r.headers.get("content-type")]; };
+  expect(existsSync(at)).toBe(true);
+  expect(await get(`/api/page/${digestOf(at)}/1`)).toEqual([200, "image/png"]);
+  expect((await get(`/api/page/${digestOf(at)}/2`))[0]).toBe(404);
+  expect((await get(`/api/page/${"0".repeat(64)}/1`))[0]).toBe(404);
+  for (let n = 0; n < 2; n++) expect(await get("/api/card/900000004001")).toEqual([200, "image/png"]);
+  expect([fetched, b.asked.filter((a) => a[0] === "item-bank").length]).toEqual([1, 1]);
+  b.web = () => Promise.resolve(new Response("<svg/>"));
+  expect((await get("/api/card/900000004002"))[0]).toBe(404);
+});
+
+test("what he pressed for goes first, then the reading he looks at, then what nobody waits for; what runs is not broken off", async () => {
+  const t = new Turns(), done: string[] = [], as = (name: string) => async () => { await Bun.sleep(1); done.push(name); };
+  const first = t.take("lms", as("running"), RANK.behind);
+  await Bun.sleep(0);
+  const all = [t.take("lms", as("behind"), RANK.behind), t.take("lms", as("looks 1"), RANK.awaited), t.take("lms", as("looks 2"), RANK.awaited), t.take("lms", as("his"))];
+  const failed = t.take("lms", () => Promise.reject(new Error("no")), RANK.awaited).catch(() => done.push("failed"));
+  await Promise.all([first, ...all, failed]);
+  expect(done).toEqual(["running", "his", "looks 1", "looks 2", "failed", "behind"]);
+});
+
+test("R57 marks on the LMS that are not those of the store are told by the name of the test and its numbers; the store keeps its own, and a reading that fails does not take it back", async () => {
+  const b = await both((x) => { x.tests = [five()]; });
+  await b.board(); await until(b, vega.key);
+  expect((await line(b, vega.key))?.differs).toBeUndefined();
+  const rows = await rowsOf(b, "lms:930000000001");
+  b.tests = [five({ wrong_ordinals: "1,2,3,5", correct_count: 1, items: [item(1, "X"), item(2, "X"), item(3, "X"), item(4, "O", "des"), item(5, "X")] })]; b.now += 10 * MINUTE;
+  await reads(b, vega.key); await until(b, vega.key);
+  const said = [{ sitting: "lms:930000000001", label: "[DailyTest] 1-1. Prime factors", numbers: [5] }];
+  expect([(await line(b, vega.key))?.differs, await rowsOf(b, "lms:930000000001")]).toEqual([said, rows]);
+  b.now += 10 * MINUTE; b.instead = (argv) => (argv[0] === "assessments" ? { exit: null, stdout: "" } : null);
+  await reads(b, vega.key); await b.until("it says that it could not be read", async () => { await b.live(3); return (await line(b, vega.key))?.code !== undefined; });
+  expect((await line(b, vega.key))?.differs).toEqual(said);
+});
+
+test("R94 (c) nothing new reports fresh_results 0; one new test with three answers and two new units of a book reports 1", async () => {
+  const withTwoNewUnits: Edition = {
+    ...ORRERY,
+    units: [
+      ...ORRERY.units,
+      { key: "ZZ01|30", parent: "", level: "large", title: "Chapter 3", no: "3", position: ORRERY.units.length + 1, chapter: "3", code: "3" },
+      { key: "ZZ01|31", parent: "ZZ01|30", level: "small", title: "Unit 3-1", no: "1", position: ORRERY.units.length + 2, chapter: "3", code: "3-1" },
+    ],
+  };
+  let useBook = false;
+  const b = await both((x) => {
+    x.tests = [];
+    x.books = { ofCourse: (c) => (useBook && c.courseKey === ORRERY.courseKey ? withTwoNewUnits : null), ofPaper: () => null };
+  });
+  // The part that begins reads all three, and the false LMS gives each of them the same tests: a new one must come after them.
+  await b.board(); for (const p of [vega, rigel, mira]) await until(b, p.key);
+  await reads(b, vega.key); await until(b, vega.key);
+  expect((await line(b, vega.key))?.fresh_results).toBe(0);
+  useBook = true;
+  b.tests = [five({ testing_no: "930000000099", paper_no: "940000000099", items: [item(1, "X"), item(2, "X"), item(3, "X"), item(4, "O"), item(5, "O")] })];
+  b.now += 10 * MINUTE;
+  await reads(b, vega.key); await until(b, vega.key);
+  expect((await line(b, vega.key))?.fresh_results).toBe(1);
+  expect(b.store.m.keys("book_unit").filter((k) => k === "ZZ01|30" || k === "ZZ01|31")).toHaveLength(2);
+  expect(b.store.m.keys("attempt_item").filter((k) => k.startsWith("lms:930000000099|"))).toHaveLength(3);
+  b.now += 10 * MINUTE;
+  await reads(b, vega.key); await until(b, vega.key);
+  expect((await line(b, vega.key))?.fresh_results).toBe(0);
+});
+
+test("R94 (i) (j) (k) a press sends --fresh to tests and sections (not student); copy is told unless tests and sections both prove hit false and source lms_live (missing cache counts as copy)", async () => {
+  const withHit = (b: Both, hits: { student?: boolean; tests?: boolean; sections?: boolean }) => (argv: readonly string[]) => {
+    const hit = argv[0] === "student" ? hits.student : argv[0] === "assessments" ? hits.tests : argv[0] === "textbook-results" ? hits.sections : undefined;
+    if (hit === undefined) return null;
+    const a = answer(argv, b.world, modes(b.mode)), body = JSON.parse(a.stdout) as { data?: Record<string, unknown>; cache?: Record<string, unknown> };
+    // The recording counts a section that it does not hold; here the list is whole.
+    return { ...a, stdout: JSON.stringify({ ...body, ...(argv[0] === "textbook-results" ? { data: { ...body.data, sectionsTotal: 0 } } : {}), cache: { ...(body.cache ?? {}), hit } }) };
+  };
+  const withoutCache = (b: Both) => (argv: readonly string[]) => {
+    if (argv[0] !== "assessments" && argv[0] !== "textbook-results") return null;
+    const a = answer(argv, b.world, modes(b.mode)), body = JSON.parse(a.stdout) as Record<string, unknown>;
+    delete body["cache"];
+    return { ...a, stdout: JSON.stringify(body) };
+  };
+  const pressRead = async (b: Both): Promise<readonly string[][]> => {
+    b.now += 10 * MINUTE;
+    const from = b.asked.length, sentAt = b.now;
+    await b.ask("/api/read", { student: vega.key, again: true });
+    for (let n = 0; n < 400; n++) {
+      const r = await line(b, vega.key);
+      if (r?.ended !== undefined && Date.parse(r.ended) >= sentAt && r.begun === undefined && r.asked === undefined) return b.asked.slice(from);
+      await b.live(3); await Bun.sleep(2);
+    }
+    throw new Error("it was not read");
+  };
+
+  const b = await both();
+  await b.board();
+  for (const p of [vega, rigel, mira]) await until(b, p.key);
+  b.store.write({ request_id: "bind-fresh", actions: [{ request_id: "1", action_type: "bind_textbook", parameters: { binding: storeRef("textbook_binding", `${vega.key}|770`), student: storeRef("student", vega.key), book_no: "770", course_key: ORRERY.courseKey, book_label: ORRERY.label, status: "active" } }] }, b.utc);
+
+  b.instead = withHit(b, { tests: true, sections: false });
+  const asked = await pressRead(b);
+  expect(asked.findLast((a) => a[0] === "student" && a[1] === "show")).not.toContain("--fresh");
+  expect(asked.findLast((a) => a[0] === "assessments")).toContain("--fresh");
+  expect(asked.findLast((a) => a[0] === "textbook-results")).toContain("--fresh");
+  expect(await line(b, vega.key)).toMatchObject({ copy: true });
+  expect((await line(b, vega.key))?.fresh_results).toBeUndefined();
+
+  b.instead = withHit(b, { tests: false, sections: true });
+  await pressRead(b);
+  expect(await line(b, vega.key)).toMatchObject({ copy: true });
+  expect((await line(b, vega.key))?.fresh_results).toBeUndefined();
+
+  b.instead = withHit(b, { student: true, tests: false, sections: false });
+  await pressRead(b);
+  expect(await line(b, vega.key)).toMatchObject({ fresh_results: 0 });
+  expect((await line(b, vega.key))?.copy).toBeUndefined();
+
+  b.instead = withoutCache(b);
+  await pressRead(b);
+  expect(await line(b, vega.key)).toMatchObject({ copy: true });
+  expect((await line(b, vega.key))?.fresh_results).toBeUndefined();
+});
+
+test("R94 a fresh read waits for a running non-fresh read and runs fresh after it; two fresh reads and a later non-fresh read join", async () => {
+  const testsCalls: { fresh: boolean; release: () => void }[] = [];
+  let active = 0, maxActive = 0, hold = true;
+  let started!: () => void;
+  const inFlight = new Promise<void>((res) => { started = res; });
+  let started2!: () => void;
+  const inFlight2 = new Promise<void>((res) => { started2 = res; });
+  const r = new Results({
+    store: {
+      get: (t) => (t === "student" ? { key: vega.key, revision: "1/1", props: { student_id: vega.lms } } : null),
+      fn: () => [],
+      batch: () => ({ ok: true, again: true, edits: [] }),
+    },
+    now: () => Date.parse("2027-01-11T08:00:00Z"),
+    log: () => {},
+    file: join(scratch("results-fresh"), "read.json"),
+    quiet: () => Promise.resolve(),
+    ask: async (c) => {
+      if (c.op === "read.student") return { is: "ok", data: { student: { studentName: vega.name }, courses: [] } };
+      if (c.op === "read.tests") {
+        active++;
+        maxActive = Math.max(maxActive, active);
+        const fresh = c.input["fresh"] === true;
+        try {
+          if (hold) {
+            await new Promise<void>((release) => { testsCalls.push({ fresh, release }); started(); });
+          } else {
+            testsCalls.push({ fresh, release: () => {} });
+          }
+        } finally {
+          active--;
+        }
+        return { is: "ok", data: { results: [] }, ...(fresh ? {} : { copy: true as const }) };
+      }
+      throw new Error(`unexpected op ${c.op}`);
+    },
+  });
+
+  const open1 = r.read({ student: vega.key, books: [] });
+  await inFlight;
+  hold = false;
+  const fresh1 = r.read({ student: vega.key, books: [], fresh: true });
+  const fresh2 = r.read({ student: vega.key, books: [], fresh: true });
+  const open2 = r.read({ student: vega.key, books: [] });
+  expect([testsCalls.length, maxActive]).toEqual([1, 1]);
+  testsCalls[0]!.release();
+  const [a1, f1, f2, a2] = await Promise.all([open1, fresh1, fresh2, open2]);
+  expect(testsCalls.map((c) => c.fresh)).toEqual([false, true]);
+  expect(maxActive).toBe(1);
+  expect(a1.copy).toBe(true);
+  expect([f1.copy, f2.copy, a2.copy]).toEqual([undefined, undefined, undefined]);
+
+  hold = true;
+  started = started2;
+  const f3 = r.read({ student: vega.key, books: [], fresh: true });
+  await inFlight2;
+  const o3 = r.read({ student: vega.key, books: [] });
+  expect(testsCalls.map((c) => c.fresh)).toEqual([false, true, true]);
+  testsCalls[2]!.release();
+  const [a3, a4] = await Promise.all([f3, o3]);
+  expect([testsCalls.length, maxActive, a3.copy, a4.copy]).toEqual([3, 1, undefined, undefined]);
+});
+
+test("R94 (l) a list of sections that was cut off is whole only while the tests or the store have what did not come", async () => {
+  // Without a day, so that no reading asks for it again: only its number tells that the store has it.
+  const b = await both((x) => { x.tests = [five({ testing_no: "930000000077" })]; });
+  await b.board();
+  for (const p of [vega, rigel, mira]) await until(b, p.key);
+  b.store.write({ request_id: "bind-cut", actions: [{ request_id: "1", action_type: "bind_textbook", parameters: { binding: storeRef("textbook_binding", `${vega.key}|770`), student: storeRef("student", vega.key), book_no: "770", course_key: ORRERY.courseKey, book_label: ORRERY.label, status: "active" } }] }, b.utc);
+  expect(b.store.m.keys("sitting")).toContain("lms:930000000077");
+  b.tests = [];
+  const read = async (total: number, names: readonly string[] | null, sections: readonly Record<string, unknown>[] = []) => {
+    b.instead = (argv) => {
+      if (argv[0] !== "assessments" && argv[0] !== "textbook-results") return null;
+      const a = answer(argv, b.world, modes(b.mode)), body = JSON.parse(a.stdout) as { data: Record<string, unknown>; cache?: Record<string, unknown> }, data = { ...body.data };
+      if (argv[0] === "textbook-results") { data["sections"] = sections; data["sectionsTotal"] = total; delete data["wrongNoteRows"]; if (names) data["wrongNoteRows"] = names.map((testing_no) => ({ testing_no })); }
+      return { ...a, stdout: JSON.stringify({ ...body, data, cache: { ...(body.cache ?? {}), hit: false, source: "lms_live" } }) };
+    };
+    b.now += 10 * MINUTE; const from = b.now;
+    await b.ask("/api/read", { student: vega.key, again: true });
+    for (let n = 0; n < 400; n++) { const r = await line(b, vega.key); if (r?.ended !== undefined && Date.parse(r.ended) >= from && r.begun === undefined && r.asked === undefined) return r; await b.live(3); await Bun.sleep(2); }
+    throw new Error("it was not read");
+  };
+  const whole = await read(1, ["930000000077"]);
+  expect([whole.code, whole.fresh_results, whole.part]).toEqual([undefined, 0, undefined]);
+  const lacks = await read(2, ["930000000077", "930000000078"]);
+  expect([lacks.code, lacks.fresh_results, lacks.part]).toEqual([undefined, undefined, true]);
+  const counted = await read(2, null);
+  expect([counted.code, counted.fresh_results, counted.part]).toEqual([undefined, undefined, true]);
+  const again = await read(0, []);
+  expect([again.fresh_results, again.part]).toEqual([0, undefined]);
+  // A test of the days asked for tells by its number what is older than they are.
+  b.tests = [five({ testing_no: "930000000077", taken_date: TODAY })];
+  const older = await read(2, ["930000000077", "930000000076"]);
+  expect(older.part).toBeUndefined();
+  const within = await read(2, ["930000000077", "930000000078"]);
+  expect([within.fresh_results, within.part]).toEqual([undefined, true]);
+  // (m) As edu-ops sends a test whose items did not come: a score, and nothing of what was right.
+  const bare = { correct_count: null, wrong_ordinals: null, items: [] };
+  b.tests = [five({ ...bare, testing_no: "930000000090", score: 67 })];
+  const scored = await read(0, []);
+  expect([scored.fresh_results, scored.part]).toEqual([undefined, true]);
+  b.tests = [five({ ...bare, testing_no: "930000000091", score: null })];
+  const given = await read(0, []);
+  expect([given.fresh_results, given.part]).toEqual([0, undefined]);
+  b.tests = [];
+  const listed = await read(1, ["930000000092"], [{ testingNo: "930000000092", sourceTitle: "1-2. Factors", score: null, correctCount: null, itemCount: null, items: [] }]);
+  expect([listed.fresh_results, listed.part]).toEqual([undefined, true]);
+});
+
+test("R57 a sitting that comes only in outside is kept with its day", async () => {
+  const b = await both();
+  await b.board();
+  for (const p of [vega, rigel, mira]) await until(b, p.key);
+  b.instead = (argv) => {
+    if (argv[0] !== "assessments" || argv[1] !== vega.lms) return null;
+    const a = answer(argv, b.world, modes(b.mode)), body = JSON.parse(a.stdout) as { data: Record<string, unknown>; cache?: Record<string, unknown> };
+    return { ...a, stdout: JSON.stringify({ ...body, data: { ...body.data, results: [], outside: [five({ testing_no: "930000000081", paper_no: "940000000081", taken_date: "2026-09-15" })] }, cache: { ...(body.cache ?? {}), hit: false, source: "lms_live" } }) };
+  };
+  b.now += 10 * MINUTE;
+  await reads(b, vega.key); await until(b, vega.key);
+  expect(b.store.m.get("sitting", "lms:930000000081")?.props).toMatchObject({ date_state: "known", taken_on: "2026-09-15" });
+  expect(await rowsOf(b, "lms:930000000081")).toEqual([[1, "open"], [2, "open"], [3, "open"], [4, "ungraded"]]);
+});
+
+test("R57 an outside sitting without a result stays open without moving since back", async () => {
+  const file = join(scratch("results-outside"), "read.json");
+  const calls: { op: string; input: Record<string, unknown> }[] = [];
+  const r = new Results({
+    store: {
+      get: (t) => (t === "student" ? { key: vega.key, revision: "1/1", props: { student_id: vega.lms } } : null),
+      fn: () => [],
+      batch: () => ({ ok: true, again: true, edits: [] }),
+    },
+    now: () => Date.parse("2027-01-11T08:00:00Z"),
+    log: () => {},
+    file,
+    quiet: () => Promise.resolve(),
+    ask: async (c) => {
+      calls.push({ op: c.op, input: c.input });
+      if (c.op === "read.student") return { is: "ok", data: { student: { studentName: vega.name }, courses: [] } };
+      if (c.op === "read.tests") return { is: "ok", data: { results: [], outside: [{ ass_no: "1005", testing_no: "930000000082", paper_no: "940000000082", paper_title: "[DailyTest] 1-1. Old", taken_date: "2026-09-15", score: null, correct_count: null, item_count: null, wrong_ordinals: null, items: [] }] } };
+      throw new Error(`unexpected op ${c.op}`);
+    },
+  });
+  const a1 = await r.read({ student: vega.key, books: [] });
+  expect([a1.code, a1.part, a1.kept, a1.tests]).toEqual([undefined, undefined, 0, 0]);
+  expect((JSON.parse(readFileSync(file, "utf8")) as Record<string, { since: string }>)[vega.key]?.since).toBe("2027-01-10");
+  expect(calls.map((c) => c.op)).toEqual(["read.student", "read.tests"]);
+  const a2 = await r.read({ student: vega.key, books: [] });
+  expect([a2.code, a2.part, a2.kept, a2.tests]).toEqual([undefined, undefined, 0, 0]);
+  expect(calls.map((c) => c.op)).toEqual(["read.student", "read.tests", "read.student", "read.tests"]);
+  expect(calls[3]).toEqual({ op: "read.tests", input: { student: vega.lms, since: "2027-01-10" } });
+});
+
+test("R57 an answer without outside is read as before", async () => {
+  const b = await both((x) => { x.tests = [five({ testing_no: "930000000083", paper_no: "940000000083", taken_date: TODAY })]; });
+  b.instead = (argv) => {
+    if (argv[0] !== "assessments" || argv[1] !== vega.lms) return null;
+    const a = answer(argv, b.world, modes(b.mode)), body = JSON.parse(a.stdout) as { data: Record<string, unknown>; cache?: Record<string, unknown> }, data = { ...body.data };
+    delete data["outside"];
+    return { ...a, stdout: JSON.stringify({ ...body, data, cache: { ...(body.cache ?? {}), hit: false, source: "lms_live" } }) };
+  };
+  await reads(b, vega.key); await until(b, vega.key);
+  expect(b.store.m.get("sitting", "lms:930000000083")?.props).toMatchObject({ date_state: "known", taken_on: TODAY });
+  expect((await line(b, vega.key))?.part).toBeUndefined();
+});

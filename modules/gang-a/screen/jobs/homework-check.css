@@ -1,0 +1,112 @@
+/* The homework check: his homework as one strip of paper, the red imprint of the grade on it, and the rack of stamps above the foot.
+   The paper scrolls, the rack stands: every key has one place at every size. All rules scoped under .drawer.homework_check. */
+.drawer.homework_check { --ink: color-mix(in srgb, var(--red) 88%, #5a0010); --hole: color-mix(in srgb, var(--machine) 90%, #000); --seal: 108px; }
+@media (prefers-color-scheme: dark) { .drawer.homework_check { --ink: #ff7a63; } }
+@media (min-height: 1000px) { .drawer.homework_check { --seal: 156px; } }
+.drawer.homework_check .inside { position: relative; padding: 0 16px 0 18px; scrollbar-gutter: auto; scrollbar-width: none; }
+/* The stamp says how far the press is, so the rail does not say it again; what is held or could not be read has its room beside the stamp. */
+.drawer.homework_check .course { display: none; }
+.drawer.homework_check .state { min-height: 2.7em; }
+/* What is there in a moment is not announced; what lasts takes the room of the plain facts. */
+@keyframes hw-late { from { opacity: 0; } } @keyframes hw-gone { to { opacity: 0; } }
+.drawer.homework_check:not(:has(.foot:is([data-stand="pressed"], [data-stand="kept"], [data-stand="kept_here"], [data-stand="asking_store"], [data-stand="stopped"]))) .strip:not(:has(.calm)) ~ .hw-paper .hw-facts p:not(.hw-due, .hw-now, .hw-none) { animation: hw-gone .01s .25s forwards; }
+/* How far his press is, the stamp and the foot say already. */
+.drawer.homework_check:has(.foot .slip, .foot:is([data-stand="pressed"], [data-stand="kept"], [data-stand="kept_here"], [data-stand="asking_store"], [data-stand="stopped"])) .strip { display: none; }
+/* What the word beside the stamp says already, the foot does not say again. */
+.drawer.homework_check:not(:has(.strip .calm)) .foot[data-stand="idle"] .state p { display: none; } .drawer.homework_check .foot[data-stand="stopped"] .state { gap: 4px; } .drawer.homework_check .foot[data-stand="stopped"] .state b { font-size: 1.08em; }
+.drawer.homework_check .hw-word { flex: 1 0 100%; font-weight: 700; } .drawer.homework_check:has(.hw-word) .foot .state p span { display: none; }
+/* A check that stands has a draft that asks why he corrects, before he has touched it. The imprint says how it stands. */
+.drawer.homework_check:has(.hw-place:is(.stands, .excused)) .foot[data-stand="off"]:not(:has(.foot-keys)) .state p, .drawer.homework_check:has(.hw-place:is(.excused, .stands:not(.loose))) .foot[data-stand="idle"] .state p { display: none; }
+.drawer.homework_check .strip { position: absolute; top: 50px; left: 58px; max-width: calc(100% - var(--seal) - 140px); animation: hw-late .01s .25s backwards; margin: 0; height: auto; white-space: normal; line-height: 1.2; padding: 5px 12px; }
+.drawer.homework_check .strip:has(.calm) { position: absolute; opacity: 0; pointer-events: none; }
+
+/* ---- The strip ---- */
+.drawer.homework_check :is(.hw-paper, .hw-note) { word-break: keep-all; }
+.drawer.homework_check .hw-paper { overflow-x: clip; gap: 0; grid-template-columns: minmax(0, 1fr); padding: 12px 0 14px; flex: none; background: radial-gradient(circle at 13px 14px, var(--bed) 0 4.5px, transparent 5px) 0 0 / 26px 28px repeat-y, var(--paper); }
+.drawer.homework_check .hw-head { display: flex; justify-content: space-between; gap: 10px; padding: 0 38px 8px; }
+.drawer.homework_check .hw-facts { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 2px 14px; padding-top: 6px; }
+.drawer.homework_check .hw-due { font-size: 1.15em; flex: 1 0 100%; }
+.drawer.homework_check .hw-tabs > p { padding: 10px 40px; }
+.drawer.homework_check .hw-strip li { border-top: 2px dashed color-mix(in srgb, var(--on-paper) 26%, transparent); }
+.drawer.homework_check .hw-strip li:last-child { border-bottom: 2px dashed color-mix(in srgb, var(--on-paper) 26%, transparent); }
+.drawer.homework_check .hw-tab { position: relative; width: 100%; min-height: 48px; padding: 4px 40px; text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 12px; line-height: 1.25; }
+.drawer.homework_check .hw-tab-text { flex: 1; min-width: 0; overflow-wrap: anywhere; } .drawer.homework_check .hw-tab-text small { font-size: max(var(--small), .9em); opacity: .8; }
+.drawer.homework_check .hw-how { flex: none; font-size: max(var(--small), .9em); font-weight: 700; padding: 1px 8px; border-radius: 3px; background: color-mix(in srgb, currentColor 15%, transparent); white-space: nowrap; }
+.drawer.homework_check .hw-tab-meta { flex: none; width: 5.2em; font-size: max(var(--small), .94em); opacity: .8; text-align: right; }
+.drawer.homework_check .hw-grip { position: absolute; right: 0; top: 50%; width: 17px; height: 34px; margin-top: -17px; border-radius: 17px 0 0 17px; background: var(--button); box-shadow: inset 2px 1px 0 rgb(255 255 255 / .6), -1px 2px 3px rgb(6 22 22 / .35); }
+/* Torn out: through the gap one sees the dark below, and there the line stands strongest of all. */
+.drawer.homework_check .hw-tab.torn { background: conic-gradient(from -45deg at 50% 100%, var(--paper) 90deg, transparent 0) 0 -2px / 14px 7px repeat-x, conic-gradient(from 135deg at 50% 0, var(--paper) 90deg, transparent 0) 5px calc(100% + 2px) / 14px 7px repeat-x, linear-gradient(rgb(0 0 0 / .5), transparent 16px), var(--hole); color: #fff; }
+.drawer.homework_check .hw-tab.torn .hw-tab-meta { opacity: 1; font: 400 1.22em/1.1 var(--sign); }
+
+/* ---- Where he stamps ---- */
+.drawer.homework_check .hw-place { flex: none; width: calc(var(--seal) + 12px); min-height: calc(var(--seal) + 30px); display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px; }
+.drawer.homework_check .hw-ring, .drawer.homework_check .hw-seal, .drawer.homework_check .hw-top { width: var(--seal); height: var(--seal); border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; text-align: center; }
+.drawer.homework_check .hw-place small { font-size: var(--small); line-height: 1.05; font-weight: 700; }
+.drawer.homework_check .hw-seal .hw-part { white-space: pre-line; margin-bottom: 7px; } .drawer.homework_check .hw-seal.wide .hw-part { white-space: normal; } .drawer.homework_check .hw-top .hw-part { white-space: nowrap; } .drawer.homework_check .excused .hw-seal { padding: 0 14px; } .drawer.homework_check .hw-top:not(.wide) b { font-size: calc(var(--seal) * .4); }
+.drawer.homework_check .hw-ring { border: 3px dashed color-mix(in srgb, var(--on-paper) 38%, transparent); }
+.drawer.homework_check .hw-seal { color: var(--ink); border: 4px solid var(--ink); box-shadow: inset 0 0 0 3px var(--paper), inset 0 0 0 5px var(--ink); transform: rotate(-7deg); }
+.drawer.homework_check .hw-seal b, .drawer.homework_check .hw-top b { font: 400 calc(var(--seal) * .43)/.9 var(--sign); }
+.drawer.homework_check .wide { border-radius: 12px; } .drawer.homework_check .wide b { font-size: calc(var(--seal) * .27); line-height: 1.1; }
+.drawer.homework_check .hw-back { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; font-weight: 700; font-size: var(--small); white-space: nowrap; }
+.drawer.homework_check .hw-back svg { width: 20px; height: 20px; }
+.drawer.homework_check .hw-place.leaving .hw-seal { opacity: .35; }
+/* The stamp still stands on the paper: nothing is seen of the imprint, for nothing is stored. */
+.drawer.homework_check .hw-top { color: #33230a; background: radial-gradient(circle at 34% 26%, rgb(255 255 255 / .85), transparent 34%), var(--button); box-shadow: 0 9px 0 color-mix(in srgb, var(--button) 58%, #2c1a00), 0 20px 16px -2px rgb(6 22 22 / .5); transform: translateY(-5px); }
+
+/* Torn or stamped since: yellow, as all that is not stored, and never in the ink. */
+.drawer.homework_check .hw-now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 9px; margin-top: 4px; padding: 5px 12px 6px; background: var(--button); color: #33230a; border-radius: 3px; box-shadow: 0 3px 0 color-mix(in srgb, var(--button) 58%, #2c1a00), 0 6px 8px rgb(6 22 22 / .3); font-weight: 700; line-height: 1.2; }
+.drawer.homework_check .hw-now b { font: 400 1.35em/1 var(--sign); } .drawer.homework_check .hw-now small { font-size: var(--small); font-weight: 600; }
+.drawer.homework_check .hw-none { flex: 1 0 100%; font-size: var(--small); font-style: normal; opacity: .85; }/* A reason is no grade: a slip of paper with a folded corner, without ink and without a ring. */
+.drawer.homework_check .hw-slip { width: calc(var(--seal) + 8px); min-height: calc(var(--seal) - 6px); padding: 9px 6px 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center; color: var(--on-paper); background: color-mix(in srgb, var(--bed) 38%, var(--paper)); clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%); overflow-wrap: anywhere; line-height: 1.15; }
+.drawer.homework_check .hw-slip b { font-weight: 700; font-size: 1.05em; } .drawer.homework_check .hw-slip small { font-weight: 500; line-height: 1.15; } .drawer.homework_check .given .hw-slip { background: var(--button); color: #33230a; }
+
+/* ---- The rack ---- */
+.drawer.homework_check .hw-rack { position: sticky; bottom: 0; z-index: 3; margin: auto -16px 0 -18px; padding: 10px 16px 18px 18px; background: color-mix(in srgb, var(--bed) 72%, #16393a); color: var(--on-bed); box-shadow: 0 -8px 16px -6px rgb(6 22 22 / .5), inset 0 2px 0 rgb(255 255 255 / .35); display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+@media (prefers-color-scheme: light) { .drawer.homework_check .hw-rack { background: color-mix(in srgb, var(--bed) 80%, #16393a); } }
+.drawer.homework_check .inside.more + .foot::before { display: none; }
+.drawer.homework_check .hw-over { display: flex; align-items: center; gap: 12px; height: 54px; }
+.drawer.homework_check .hw-note { flex: 1; min-width: 0; line-height: 1.25; max-height: 2.5em; overflow: hidden; font-weight: 500; }
+.drawer.homework_check .hw-over .yellow { flex: none; } .drawer.homework_check .hw-over .yellow .face { min-height: 48px; padding: 0 16px; }
+.drawer.homework_check .hw-stamps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.drawer.homework_check .hw-stamp { position: relative; height: 94px; display: flex; flex-direction: column; justify-content: flex-end; }
+.drawer.homework_check .hw-knob { position: absolute; left: 50%; top: 0; width: 46px; height: 44px; margin-left: -23px; background: radial-gradient(circle at 36% 26%, #fff8dd 0 8%, transparent 30%) top / 46px 32px no-repeat, radial-gradient(ellipse 23px 16px at 50% 16px, var(--button) 98%, transparent) top / 46px 32px no-repeat, linear-gradient(90deg, color-mix(in srgb, var(--button) 70%, #2c1a00), var(--button) 40%, color-mix(in srgb, var(--button) 55%, #2c1a00)) bottom / 18px 22px no-repeat; }
+.drawer.homework_check .hw-foot { position: relative; height: 58px; border-radius: 9px 9px 3px 3px; background: var(--plate); color: var(--on-plate); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; box-shadow: inset 0 2px 0 rgb(255 255 255 / .7), inset 0 -7px 0 var(--ink), 0 5px 8px rgb(6 22 22 / .45); padding-bottom: 6px; }
+.drawer.homework_check .hw-foot b { font: 400 1.65em/1 var(--sign); } .drawer.homework_check .hw-foot small { font-size: var(--small); font-weight: 700; line-height: 1.05; word-break: keep-all; }
+.drawer.homework_check .hw-stamp.stands .hw-foot { background: color-mix(in srgb, var(--plate) 45%, var(--bed)); box-shadow: inset 0 3px 5px rgb(6 22 22 / .45); height: 46px; } .drawer.homework_check .hw-stamp.stands .hw-knob { top: 14px; filter: saturate(.35) brightness(.86); }
+.drawer.homework_check .hw-stamp:not([aria-disabled]):active { transform: translateY(6px); }
+.drawer.homework_check .hw-stamp[aria-disabled] { cursor: default; }
+.drawer.homework_check .hw-stamp.none { flex: none; height: 48px; min-width: 92px; } .drawer.homework_check .hw-stamp.none .hw-foot { height: 48px; padding: 0 14px 6px; } .drawer.homework_check .hw-stamp.none b { font-size: 1.25em; white-space: nowrap; }
+.drawer.homework_check .hw-excuse { flex: none; min-height: 48px; min-width: 48px; padding: 2px 12px; border-radius: 4px; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--on-bed) 55%, transparent); color: var(--on-bed); font-weight: 600; font-size: max(var(--small), .95em); line-height: 1.1; text-align: center; }
+.drawer.homework_check .hw-excuse:not([aria-disabled]):active { background: color-mix(in srgb, var(--on-bed) 16%, transparent); } .drawer.homework_check .hw-excuse.stands { box-shadow: inset 0 3px 5px rgb(6 22 22 / .45); background: color-mix(in srgb, var(--plate) 45%, var(--bed)); color: var(--on-plate); } .drawer.homework_check .hw-excuse[aria-disabled] { cursor: default; }
+/* Why he has nothing to show: in the room of the stamps, so that nothing else moves. */
+.drawer.homework_check .hw-reasons { gap: 5px; } .drawer.homework_check .hw-four { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; } .drawer.homework_check .hw-four .hw-excuse { background: var(--paper); color: var(--on-paper); box-shadow: 0 3px 5px rgb(6 22 22 / .3); }
+.drawer.homework_check .hw-own { display: flex; gap: 10px; } .drawer.homework_check .hw-own input { flex: 1; min-width: 0; height: 48px; padding: 0 12px; font-size: 1em; } .drawer.homework_check .hw-own .yellow .face { min-height: 48px; padding: 0 18px; } .drawer.homework_check .hw-own .yellow[aria-disabled] { opacity: .55; }
+/* The next book has just come: its stamps lie sunk in the rack until it is still (R13 of screen.md). */
+.drawer.homework_check .rests .hw-stamp, .drawer.homework_check .rests .hw-excuse { clip-path: inset(-20px -12px 0); } .drawer.homework_check .rests :is(.hw-foot, .hw-knob) { transform: translateY(34px); filter: saturate(.35) brightness(.86); } .drawer.homework_check .rests .none .hw-foot { transform: translateY(16px); } .drawer.homework_check .rests .hw-excuse { opacity: .45; }
+[data-motion="full"] .drawer.homework_check .hw-rack:not(.rests) :is(.hw-foot, .hw-knob) { transition: transform .16s ease-out; }
+.drawer.homework_check .hw-excused { padding: 12px 40px 8px; display: grid; gap: 10px; border-top: 2px dashed color-mix(in srgb, var(--on-paper) 26%, transparent); }
+.drawer.homework_check .hw-place .wide b:only-child { font-size: 1.5em; }
+
+/* ---- What moves tells what happened: the stamp comes down, lifts off its imprint, a line is pulled out ---- */
+[data-motion="full"] .drawer.homework_check .given .hw-top { animation: hw-down .16s ease-in; } @keyframes hw-down { from { transform: translateY(-70px) scale(1.12); opacity: .4; } }
+[data-motion="full"] .drawer.homework_check .fresh .hw-seal { animation: hw-print .22s ease-out; } @keyframes hw-print { from { opacity: 0; transform: rotate(-7deg) scale(1.1); } }
+[data-motion="full"] .drawer.homework_check .lifted .hw-ring { animation: hw-lift .3s ease-out; } @keyframes hw-lift { from { box-shadow: 0 0 0 6px var(--ink); opacity: .2; } }
+[data-motion="full"] .drawer.homework_check .hw-tab.torn::after { content: ""; position: absolute; inset: 0; background: var(--paper); transform: translate(60%, 90%) rotate(9deg); opacity: 0; pointer-events: none; animation: hw-tear .28s ease-in; } @keyframes hw-tear { from { transform: none; opacity: 1; } }
+
+@media (max-width: 699px) {
+  .drawer.homework_check { --seal: 96px; } .drawer.homework_check .inside { padding: 0 6px; }
+  .drawer.homework_check .strip { left: 26px; top: 46px; max-width: calc(100% - var(--seal) - 62px); padding: 4px 9px; }
+  .drawer.homework_check .hw-paper { padding: 8px 0 10px; } .drawer.homework_check .hw-head { padding: 0 22px 6px 30px; line-height: 1.25; }
+  .drawer.homework_check .hw-tab { padding: 3px 26px 3px 30px; gap: 6px; } .drawer.homework_check .hw-tab-meta { width: 38px; } .drawer.homework_check .hw-tab-meta:lang(en) { width: 70px; } .drawer.homework_check .hw-tab.torn .hw-tab-meta { font: 700 var(--small)/1.15 var(--letters); }
+  .drawer.homework_check .hw-rack { margin: auto -6px 0; padding: 8px 8px 14px; gap: 10px; }
+  /* The words have a line of their own above the keys: beside three keys there is no room for them. */
+  .drawer.homework_check .hw-over { gap: 4px 8px; height: auto; flex-wrap: wrap; } .drawer.homework_check .hw-rack:not(.hw-reasons) .hw-note { order: -1; flex: 1 0 100%; min-height: 1.25em; max-height: none; } .drawer.homework_check .hw-reasons .hw-over { flex-wrap: nowrap; height: 50px; }
+  .drawer.homework_check .hw-over .yellow { flex: 1 1 90px; max-width: max-content; margin-left: auto; } .drawer.homework_check .hw-rack { min-height: 186px; align-content: space-between; } .drawer.homework_check .hw-over .yellow .face { height: 48px; padding: 0 9px; line-height: 1.05; }
+  .drawer.homework_check .hw-excuse { padding: 2px 6px; } .drawer.homework_check .hw-over .hw-excuse { max-width: 84px; } .drawer.homework_check .hw-four { gap: 7px; } .drawer.homework_check .hw-four .hw-excuse { padding: 1px 3px; line-height: 1.05; } .drawer.homework_check .hw-now { padding: 4px 9px 5px; } .drawer.homework_check .hw-reasons { gap: 9px; } .drawer.homework_check .hw-stamp.none { min-width: 74px; } .drawer.homework_check .hw-stamp.none .hw-foot { padding: 0 8px 6px; }
+  .drawer.homework_check .hw-stamps { gap: 7px; } .drawer.homework_check .hw-stamp { height: 84px; } .drawer.homework_check .hw-rack { gap: 8px; padding: 6px 8px 12px; }
+}
+/* A cover that shows hardly more than a card, or a folded phone: the stamps lose their handles, so that lines stay in sight. */
+@media (max-height: 479px), (device-posture: folded) {
+  .drawer.homework_check .hw-knob { display: none; } .drawer.homework_check .hw-stamp:not(.none) { height: 52px; } .drawer.homework_check .hw-stamp .hw-foot { height: 52px; margin: 0; }
+  .drawer.homework_check .hw-rack { gap: 6px; padding-top: 5px; padding-bottom: 9px; min-height: 152px; } .drawer.homework_check .hw-reasons { gap: 0; padding-top: 2px; padding-bottom: 4px; } .drawer.homework_check .hw-reasons .hw-over { height: 48px; } .drawer.homework_check .state { min-height: 2em; }
+}

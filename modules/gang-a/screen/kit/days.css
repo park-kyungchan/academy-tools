@@ -1,0 +1,42 @@
+/* The shaft of days beside a homework check (room/days.ts). Heights come from there, in one place; here is what it looks like, drawn flat for a page without WebGL and for paper. */
+@media (min-width: 1000px) {
+  dialog.drawer.near.flanked { grid-template: "top top" auto "sheet beside" minmax(0, 1fr) "machine beside" clamp(296px, 37vh, 400px) "edge edge" 40px / minmax(0, 1fr) auto; width: 100vw; padding: 0 max(22px, calc(50vw - 820px)); gap: 0 30px; justify-content: stretch; }
+  .near.flanked.beneath { & .r-near-top { width: auto; margin: 0; } & .r-near-sheet { margin: 4px 16px 24px 4px; } & .r-near-machine { padding-bottom: 0; max-height: none; height: auto; align-self: stretch; } & .r-engine { padding: 18px 26px 14px; } }
+  .near.flanked.homework_check { & .inside { padding: 14px 18px 22px; } & .hw-stamps { gap: clamp(12px, 1.4vw, 26px); } & .hw-ring small { white-space: normal; max-width: 5em; text-align: center; line-height: 1.15; } & .hw-stamp:not(.none) .hw-foot b { font-size: clamp(2.4em, 3.2vw, 3.6em); } }
+}
+.r-near-beside { grid-area: beside; align-self: end; }
+/* Its letters have a size of their own (`--text`), and all that is measured in them goes along. */
+.d-shaft { --small: calc(var(--text) * .95); font-size: var(--text); box-sizing: border-box; display: flex; flex-direction: column; padding: 16px; color: var(--on-bed); word-break: keep-all; position: relative; }
+.d-head { flex: none; overflow: hidden; } .d-head h3 { font: 400 1.5em/1.2 var(--sign); } .d-head p { line-height: 1.4; } .d-head b { font-weight: 700; }
+.d-fault { flex: none; margin-bottom: 12px; padding: 15px 16px 9px; line-height: 1.3; color: var(--p-ink); font-weight: 700; text-align: center; }
+.d-tag { flex: none; margin-bottom: 10px; padding: 8px 14px; line-height: 1.4; color: var(--p-ink); } .d-tag svg { width: 1.05em; height: 1.05em; vertical-align: -.15em; margin-right: 6px; } .d-tag strong { font-weight: 700; } .d-tag li { display: flex; flex-wrap: wrap; gap: 0 12px; } .d-tag li b { font-weight: 700; }
+/* The day stands a line higher than its shelf: the depth of the floor would cover it. */
+/* The newest on top, the floor below: what there is stands on the floor. */
+.d-way { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; }
+.d-nothing { margin: auto 0; padding-bottom: 1.8em; text-align: center; line-height: 1.4; } .d-nothing b { display: block; font: 400 1.5em/1.3 var(--sign); }
+.d-shelf { flex: none; position: relative; box-sizing: border-box; display: flex; align-items: flex-end; }
+.d-day { flex: none; width: var(--d-day); align-self: flex-end; padding-bottom: calc(14px + var(--text) * .9); line-height: 1.12; } .d-day b { display: block; font: 400 1.45em/1 var(--sign); } .d-day small { font-size: max(var(--small), .95em); } .feet .d-day { padding-bottom: calc(14px + var(--text) * 2.4); }
+.d-lifts { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: var(--d-between); padding-bottom: 7px; } .feet .d-lifts { padding-bottom: calc(7px + var(--text) * 1.5); }
+.d-lift { flex: none; position: relative; width: calc(var(--d-one) * var(--span) + var(--d-between) * (var(--span) - 1)); }
+.d-on { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px 5px; padding: 0 3px 2px; }
+.d-ball { flex: none; width: var(--d-ball); height: var(--d-ball); display: grid; place-items: center; border-radius: 50%; font: 400 calc(var(--text) * 1.15)/1 var(--sign); padding-top: .1em; box-sizing: border-box; position: relative; z-index: 2; } .d-ball.t-bad { color: var(--ink-bad); } .d-ball.t-written { color: var(--ink-written); }
+.d-with { display: inline-flex; align-items: center; gap: 5px; } .d-with em { padding: 1px 7px; border-radius: 3px; background: var(--p-paper); color: var(--p-ink); line-height: 1.3; position: relative; z-index: 2; font-style: normal; font-size: max(var(--small), .95em); font-weight: 700; white-space: nowrap; }
+.d-plate { position: relative; box-sizing: border-box; min-height: var(--d-plate); display: flex; align-items: center; gap: 8px; padding: 4px 11px 3px 13px; color: var(--on-plate); line-height: 1.12; }
+.d-name { flex: 1; min-width: 0; display: grid; } .d-name > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 7px; font-weight: 700; } .d-name b { flex: none; font: 400 1.6em/1 var(--sign); } .d-name span span { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; } .d-name small { font-size: var(--small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .d-plate.words .d-name span span { overflow-wrap: anywhere; }
+.d-count { flex: none; display: grid; justify-items: end; } .d-count b { font: 400 1.6em/1 var(--sign); } .d-count small { font-size: var(--small); }
+.d-clip { flex: none; align-self: center; margin: 0 -3px 0 -4px; } .d-clip svg { display: block; width: 1.05em; height: 1.05em; stroke-width: 2.8; }
+.d-foot { position: absolute; top: calc(100% + 7px); left: 0; right: 0; text-align: center; line-height: 1.45; font-size: max(var(--small), .95em); white-space: nowrap; }
+.d-rail { position: absolute; left: var(--d-day); right: 0; bottom: 0; height: 7px; } .feet .d-rail { bottom: calc(var(--text) * 1.5); }
+.d-floor { flex: none; height: var(--d-floor); margin: 0 -16px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 16px; color: var(--on-machine); white-space: nowrap; } .d-shaft:not(:has(.d-base)) .d-floor { margin-bottom: -16px; } .d-floor b { font: 400 1.2em/1 var(--sign); }
+.d-base { flex: none; position: relative; } .d-that-day { position: absolute; left: 0; bottom: 12px; width: calc(var(--d-day) - 6px); font-size: max(var(--small), .95em); line-height: 1.15; }
+.k-key.d-turn { position: absolute; right: 16px; top: 14px; min-height: 48px; height: 48px; padding: 0 18px; }
+.d-shaft.on-paper { margin: 18px 0 6px; padding: 14px 16px; border-radius: 10px; }
+
+/* ---- Drawn ---- */
+:is(html[data-look="bench"]:not(.k-solid) .d-shaft, .d-shaft.on-paper) {
+  background: var(--bed); border-radius: 10px;
+  & .d-plate { background: var(--p-plate); border-radius: 7px; box-shadow: inset 0 -3px 0 var(--shade), 3px 5px 6px var(--shade); }
+  & .d-ball { --m: var(--p-bad); background: radial-gradient(circle at 34% 28%, color-mix(in srgb, var(--m) 30%, white) 0 8%, var(--m) 42%, color-mix(in srgb, var(--m) 72%, black)); box-shadow: 2px 3px 3px var(--shade); } & .d-ball.t-written { --m: var(--p-written); }
+  & .d-rail { background: var(--p-metal); border-radius: 2px; box-shadow: 0 2px 3px var(--shade); } & .d-floor { background: var(--p-desk); border-radius: 5px; box-shadow: 0 4px 6px var(--shade); }
+  & .d-fault, & .d-tag { background: var(--p-paper); border-radius: 3px; box-shadow: 0 3px 6px var(--shade); }
+}

@@ -1,0 +1,225 @@
+name: CI
+# A push to a DRAFT pull request does not run the
+# workflow; the agent's run of `./check` on the host is the evidence for a part. The workflow runs when the pull
+# request is ready for review, on every push after that, on train candidates (`train/**`), on schedule, on demand
+# (`gh workflow run rust.yml --ref <branch>`), and when `cache.yml` calls it for a push to main that changed Cargo,
+# toolchain or workflow inputs. A draft pull request cannot be merged, so the required check `rust` is always a real
+# run on the merged head.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: ['train/**']
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 3 */5 * *'
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('rust-pr-{0}', github.ref) || format('rust-push-{0}', github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  light:
+    name: light
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      commit: ${{ steps.pin.outputs.commit }}
+      run_typescript: ${{ steps.scope.outputs.run_typescript }}
+      run_cargo: ${{ steps.scope.outputs.run_cargo }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Pin commit
+        id: pin
+        shell: bash
+        run: |
+          set -euo pipefail
+          commit="$(git rev-parse --verify HEAD)"
+          [[ "$commit" =~ ^[0-9a-f]{40}$ ]] || { echo "invalid commit pin: $commit" >&2; exit 1; }
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - name: Scope check
+        id: scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_python=true
+          run_typescript=true
+          run_cargo=true
+          base=""
+          case "${GITHUB_EVENT_NAME:-}" in
+            schedule|workflow_dispatch) ;;
+            *) base=$(git rev-parse --verify --quiet 'HEAD^1' || true) ;;
+          esac
+          compare=$base
+          if [ "${GITHUB_EVENT_NAME:-}" = push ]; then
+            if [ "${GITHUB_REF:-}" = refs/heads/main ]; then
+              compare=""
+            else
+              # Read refs/remotes/origin/main as fetched by checkout (no credentials or network).
+              # If main moved before checkout, HEAD^1 differs and all jobs run; if it moves
+              # afterwards, the merge train refuses the candidate because it lands on the tip.
+              trunk=$(git rev-parse --verify --quiet refs/remotes/origin/main || true)
+              if ! [[ "$trunk" =~ ^[0-9a-f]{40}$ ]]; then
+                compare=""
+              elif [ "$base" != "$trunk" ] || ! git rev-parse --verify --quiet 'HEAD^2' >/dev/null || git rev-parse --verify --quiet 'HEAD^3' >/dev/null; then
+                compare=""
+              fi
+            fi
+          fi
+          if [[ "$compare" =~ ^[0-9a-f]{40}$ ]]; then
+            rc=0
+            git diff --quiet "$compare" HEAD -- '*.py' 'crates/edu-academy-teacher/harness/**' 'crates/edu-academy-teacher/tests/fixtures/**' 'evals/lesson/**' 'check' '.github/workflows/rust.yml' ':!imported/**' ':!docs/**' ':!**/README.md' ':!README.md' || rc=$?
+            if [ "$rc" -eq 0 ]; then
+              run_python=false
+            elif [ "$rc" -ne 1 ]; then
+              echo "scope: git diff for python exited $rc; running python" >&2
+            fi
+            rc=0
+            git diff --quiet "$compare" HEAD -- '*.ts' '*.tsx' '*.js' '*.jsx' '*.mts' '*.cts' '*.mjs' '*.cjs' '**/package.json' 'package.json' '**/bun.lock' 'bun.lock' '**/tsconfig*.json' 'tsconfig*.json' 'apps/**' 'modules/**' 'releases/**' 'check' '.github/workflows/rust.yml' ':!imported/**' ':!docs/**' ':!**/README.md' ':!README.md' || rc=$?
+            if [ "$rc" -eq 0 ]; then
+              run_typescript=false
+            elif [ "$rc" -ne 1 ]; then
+              echo "scope: git diff for typescript exited $rc; running typescript" >&2
+            fi
+            rc=0
+            # imported/ is never built or tested here: a change there alone does not run the build either.
+            git diff --quiet "$compare" HEAD -- '*.rs' '**/Cargo.toml' 'Cargo.toml' 'Cargo.lock' 'rust-toolchain.toml' '.cargo/**' 'crates/**' ':!crates/edu-academy-teacher/harness/**' 'ontology/**' 'specs/**' 'scripts/**' 'modules/academy-workbench/tools/edu-ops/src/**' 'modules/academy-workbench/tools/edu-ops-pdf/src/**' 'apps/academy/dc-gang-a/src/**' 'check' '.github/workflows/rust.yml' ':!imported/**' ':!docs/**' ':!**/README.md' ':!README.md' || rc=$?
+            if [ "$rc" -eq 0 ]; then
+              run_cargo=false
+            elif [ "$rc" -ne 1 ]; then
+              echo "scope: git diff for cargo exited $rc; running cargo" >&2
+            fi
+          fi
+          echo "compare=${compare:-<none>} run_python=$run_python run_typescript=$run_typescript run_cargo=$run_cargo"
+          {
+            echo "run_python=$run_python"
+            echo "run_typescript=$run_typescript"
+            echo "run_cargo=$run_cargo"
+          } >> "$GITHUB_OUTPUT"
+      # Here because this job runs on every change; the other jobs skip by path.
+      - name: No new data below private directories
+        run: python3 -B scripts/check_private_data.py
+      - name: Privacy scan I6 of the text directories
+        env:
+          CHECK_I6_ROOTS: docs:content:specs:evals:ontology:releases:scripts
+        run: ./check
+      - name: Check Python
+        if: steps.scope.outputs.run_python == 'true'
+        run: ./check python
+
+  typescript:
+    name: typescript
+    needs: [light]
+    if: needs.light.outputs.run_typescript == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.light.outputs.commit }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify pinned commit
+        shell: bash
+        env:
+          PINNED_COMMIT: ${{ needs.light.outputs.commit }}
+        run: |
+          set -euo pipefail
+          [[ "$PINNED_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "invalid pinned commit: $PINNED_COMMIT" >&2; exit 1; }
+          head="$(git rev-parse --verify HEAD)"
+          [ "$head" = "$PINNED_COMMIT" ] || { echo "HEAD $head does not match pinned commit $PINNED_COMMIT" >&2; exit 1; }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: 1.4.3
+      - name: Install poppler (edu-ops print rasterizer tests use pdftoppm and pdftocairo)
+        run: sudo apt-get update -q && sudo apt-get install -y -q poppler-utils
+      - name: Check TypeScript
+        run: ./check typescript
+
+  cargo:
+    name: cargo
+    needs: [light]
+    if: needs.light.outputs.run_cargo == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_BUILD_JOBS: '2'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.light.outputs.commit }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify pinned commit
+        shell: bash
+        env:
+          PINNED_COMMIT: ${{ needs.light.outputs.commit }}
+        run: |
+          set -euo pipefail
+          [[ "$PINNED_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "invalid pinned commit: $PINNED_COMMIT" >&2; exit 1; }
+          head="$(git rev-parse --verify HEAD)"
+          [ "$head" = "$PINNED_COMMIT" ] || { echo "HEAD $head does not match pinned commit $PINNED_COMMIT" >&2; exit 1; }
+      - name: Install pinned Rust toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          toolchain="$(sed -n 's/^channel = "\([^"]*\)"/\1/p' rust-toolchain.toml)"
+          test -n "$toolchain"
+          rustup toolchain install "$toolchain" --profile minimal --component clippy --component rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Check Rust
+        run: ./check rust
+
+  rust:
+    name: rust
+    needs: [light, typescript, cargo]
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: All prescribed checks succeeded
+        shell: bash
+        env:
+          LIGHT_RESULT: ${{ needs.light.result }}
+          PINNED_COMMIT: ${{ needs.light.outputs.commit }}
+          RUN_TYPESCRIPT: ${{ needs.light.outputs.run_typescript }}
+          TYPESCRIPT_RESULT: ${{ needs.typescript.result }}
+          RUN_CARGO: ${{ needs.light.outputs.run_cargo }}
+          CARGO_RESULT: ${{ needs.cargo.result }}
+        run: |
+          set -euo pipefail
+          expected_for() {
+            case "$1" in
+              true) echo success ;;
+              false) echo skipped ;;
+              *) echo "<invalid:$1>" ;;
+            esac
+          }
+          expected_typescript="$(expected_for "${RUN_TYPESCRIPT:-}")"
+          expected_cargo="$(expected_for "${RUN_CARGO:-}")"
+          echo "light: ${LIGHT_RESULT:-} (expected success), commit: ${PINNED_COMMIT:-}, typescript: ${TYPESCRIPT_RESULT:-} (expected $expected_typescript), cargo: ${CARGO_RESULT:-} (expected $expected_cargo)"
+          ok=true
+          [ "${LIGHT_RESULT:-}" = success ] || ok=false
+          [[ "${PINNED_COMMIT:-}" =~ ^[0-9a-f]{40}$ ]] || ok=false
+          case "${RUN_TYPESCRIPT:-}" in
+            true) [ "${TYPESCRIPT_RESULT:-}" = success ] || ok=false ;;
+            false) [ "${TYPESCRIPT_RESULT:-}" = skipped ] || ok=false ;;
+            *) ok=false ;;
+          esac
+          case "${RUN_CARGO:-}" in
+            true) [ "${CARGO_RESULT:-}" = success ] || ok=false ;;
+            false) [ "${CARGO_RESULT:-}" = skipped ] || ok=false ;;
+            *) ok=false ;;
+          esac
+          [ "$ok" = true ]

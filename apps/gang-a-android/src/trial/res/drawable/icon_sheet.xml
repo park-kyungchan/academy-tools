@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The sheet of the release, with a dark fold, and ㅅ in the same dark: seen from afar it is another app. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="@color/paper" android:pathData="M30,33 L63,33 L50,46 L30,46 Z" />
+    <path android:fillColor="@color/paper" android:pathData="M77,35 L77,78 L64,71 L64,48 Z" />
+    <path android:fillColor="@color/board" android:pathData="M65,33 L77,33 L64,46 L52,46 Z" />
+    <path android:fillColor="@color/board" android:pathData="M41,51 L51,51 L41,78 L31,78 Z" />
+    <path android:fillColor="@color/board" android:pathData="M48.7,62 L59.5,78 L48.5,78 L45,72.5 Z" />
+</vector>

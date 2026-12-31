@@ -1,0 +1,13 @@
+# Inquiries and obligation reads
+
+Moved from `SKILL.md` on 2026-12-22, wording kept.
+
+- **Log an ask.** When a parent, a student, or the vice-principal raises an ask that needs the teacher's decision, run `edu-academy-memory inquiry log <slug> <received_on> --channel <phone_message|messenger|call|in_person|other> --asker <parent|student|vice_principal|other> --topic <lesson_content|schedule|materials|assessment|other> --summary <text> [--lesson-date <date>] [--counseling <date>]`.
+- **Provenance & approval order.** Use `human_confirmed` only for a decision the teacher typed in this session; use `self_reported` for another person's word the teacher reports (the vice-principal's approval, with `--channel <c>`). With neither, only log the inquiry and ask the teacher — never apply `inquiry decide` or `inquiry approve`. Whether an ask needs the vice-principal's approval is the teacher's to say for each case; run `inquiry approval-request <key>` only on the teacher's word that the case needs it. Approval order is fixed: `inquiry approval-request <key>`, then `inquiry approve <key> --by vice_principal --provenance self_reported --channel <c>`, then `inquiry decide <key> accepted|declined --by teacher --provenance human_confirmed [--outcome <text>]` (the memory refuses another order with `approval_missing` or `inquiry_not_pending`). Close an `accepted` inquiry with `inquiry done <key> --outcome <text> [--on <date>]`.
+- **Wording rule.** `summary` and `outcome` are the teacher's wording in one or two sentences: no pasted message, no name of a third person, and no phone number (phone-number forms and the student's stored name are refused with `pii_in_text`).
+- **Five reads.**
+  - Student's inquiries: `edu-academy-memory inquiry list --student <slug>`
+  - Inquiries waiting for approval: `edu-academy-memory inquiry list --state pending_approval`
+  - Inquiries accepted and not done: `edu-academy-memory inquiry list --state accepted`
+  - Owed parent notices: `echo '{"object_type":"reminder","where":{"all":[{"eq":["kind","parent_notice"]},{"eq":["status","open"]}]}}' | ONT_ROLE=academy ont search --store /var/lib/ontology-platform/academy`
+  - Open reminders of a lesson date, or due on or before it (a reminder may hold only one of the two dates): `echo '{"object_type":"reminder","where":{"all":[{"eq":["status","open"]},{"any":[{"eq":["lesson_date","<YYYY-MM-DD>"]},{"le":["due","<YYYY-MM-DD>"]}]}]}}' | ONT_ROLE=academy ont search --store /var/lib/ontology-platform/academy`. Without `--store` the read refuses `unavailable`; a refusal is not "no reminders". Two open reminders that disagree: show both, ask, and close the one the teacher drops.

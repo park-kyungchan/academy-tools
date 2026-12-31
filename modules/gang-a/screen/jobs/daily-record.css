@@ -1,0 +1,106 @@
+/* The lesson record: a loose leaf on the rings of the day book. Ink is told to the parent, pencil is offered, what stands up needs him. */
+.drawer.daily_record { --line: calc(var(--text) * 1.68); --pencil: color-mix(in srgb, var(--on-paper) 74%, var(--paper)); --rule: color-mix(in srgb, var(--on-paper) 17%, transparent); --name: 104px; }
+/* The place above the leaf holds its day; what the frame has to say lies over the same place, so that nothing below ever moves. */
+.drawer.daily_record .strip { height: 34px; margin: 0; } .drawer.daily_record .strip:has(.calm) { visibility: hidden; }
+.drawer.daily_record .strip:not(:has(.calm)) { margin-left: 210px; }
+.drawer.daily_record .dr-sheet { margin-left: 16px; padding: 14px 22px 16px 42px; gap: 12px; min-height: 420px; align-content: start; border-top: 0; border-radius: 0 6px 6px 0; line-height: 1.4;
+  background: radial-gradient(circle at 13px 14px, var(--bed) 0 4.5px, transparent 5px) 0 0 / 26px 28px repeat-y, var(--paper);
+  box-shadow: 5px 5px 0 -1px color-mix(in srgb, var(--paper) 86%, #10201f), 9px 10px 0 -2px color-mix(in srgb, var(--paper) 74%, #10201f), 0 14px 18px rgb(6 22 22 / .3); }
+.daily_record .dr-day { position: absolute; left: 18px; bottom: 100%; height: 30px; padding: 0 14px; display: flex; align-items: center; gap: 12px; background: var(--paper); border-radius: 7px 7px 0 0; font-size: var(--small); white-space: nowrap; max-width: calc(100% - 26px); }
+.daily_record .dr-day span { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .drawer.daily_record .sheet + .dr-sheet { margin-top: 46px; }
+.daily_record .dr-day b { font: 400 1.12em/1 var(--sign); }
+
+/* The rings go round the steel rod of the drawer. */
+.daily_record .dr-rings { position: absolute; left: -36px; top: 0; width: 0; height: 0; z-index: 1; pointer-events: none; }
+.daily_record .dr-rings svg { position: absolute; left: 0; top: calc(44px + var(--i) * 140px); width: 60px; height: 36px; stroke-linecap: round; transform-origin: 5% 80%; transform: rotate(-62deg) scaleY(.8); }
+.daily_record .dr-rings.shut svg { transform: none; }
+.daily_record .dr-rings .dark { stroke: #33474a; stroke-width: 8; } .daily_record .dr-rings .body { stroke: #a9b9bd; stroke-width: 5.4; } .daily_record .dr-rings .shine { stroke: #fff; stroke-width: 1.7; }
+[data-motion="full"] .daily_record .dr-rings svg { transition: transform .22s cubic-bezier(.6, 0, 1, .5) calc(var(--i) * 45ms); }
+
+/* ---- What stands up: the shafts of the board, lying under a strip of the leaf ---- */
+.daily_record .dr-needs { display: grid; gap: 12px; }
+.daily_record .dr-up { --shaft: var(--red); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 10px 14px 22px; margin: 0 -8px; border-radius: 7px;
+  background: repeating-linear-gradient(to top, transparent 0 3.5px, rgb(255 255 255 / .75) 3.5px 5px) 0 100% / 100% 12px no-repeat, linear-gradient(var(--shaft), var(--shaft)) 0 100% / 100% 12px no-repeat, color-mix(in srgb, var(--paper) 93%, var(--shaft));
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--on-paper) 26%, transparent), 9px 7px 9px -2px rgb(6 22 22 / .38); }
+.daily_record .dr-up-assumed { --shaft: var(--amber); } .daily_record .dr-up-unmarked { --shaft: var(--blue); }
+.daily_record .dr-up h3 { font: 400 1.18em/1.3 var(--sign); word-break: keep-all; overflow-wrap: anywhere; } .daily_record .dr-up p { flex: 1 1 auto; } .daily_record .dr-up ul { flex: 1 1 100%; } .daily_record .dr-up li { font-weight: 700; overflow-wrap: anywhere; }
+.daily_record .dr-up-keys { display: flex; flex-wrap: wrap; gap: 12px 10px; margin-left: auto; padding-bottom: 4px; } .daily_record .dr-up-keys .face { min-height: 48px; padding: 4px 16px; }
+
+/* ---- The three blanks at the head of the leaf ---- */
+.daily_record .dr-blanks { display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: 18px; }
+.daily_record .dr-blank { min-height: 56px; display: flex; flex-direction: column; justify-content: flex-end; text-align: left; border-bottom: 4px solid var(--button); padding: 0 2px 2px; }
+.daily_record .dr-blank small { font-size: var(--small); opacity: .86; line-height: 1.2; } .daily_record .dr-blank strong { font: 400 1.4em/1.2 var(--sign); }
+.daily_record .dr-blank.empty strong { color: var(--pencil); } .daily_record .dr-blank.empty { border-bottom-style: dashed; }
+.daily_record .dr-blank.open { background: linear-gradient(to top, color-mix(in srgb, var(--button) 34%, transparent), transparent 85%); }
+.daily_record .dr-blank.lit { box-shadow: 0 7px 0 -1px var(--blue); }
+.daily_record .dr-choices { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px 8px; margin-top: 14px; padding-bottom: 6px; }
+.daily_record .dr-choices.of-attendance { grid-template-columns: repeat(4, minmax(0, 1fr)); } .daily_record .of-dailyTestAssessment .dr-choice:nth-child(-n + 2) { grid-column: span 2; }
+.daily_record .dr-choice { min-height: 48px; padding: 2px 4px; border-radius: 7px; font-weight: 700; line-height: 1.1; background: var(--button); color: var(--on-button); box-shadow: 0 4px 0 color-mix(in srgb, var(--button) 62%, #2c1a00); }
+.daily_record .dr-choice.chosen { background: var(--machine); color: var(--on-machine); box-shadow: none; transform: translateY(4px); }
+
+/* ---- Ink ---- */
+.daily_record .dr-row { display: grid; grid-template-columns: var(--name) minmax(0, 1fr); } .daily_record .dr-name { display: flex; flex-direction: column; align-items: flex-start; }
+.daily_record .dr-name h3 { font: 400 1.18em/var(--line) var(--sign); margin: 0; }
+.daily_record .dr-write { min-width: 0; border-left: 2px solid color-mix(in srgb, var(--bed) 70%, var(--on-paper)); padding-left: 14px; }
+.daily_record .dr-lines { display: grid; background: linear-gradient(to top, var(--rule) 1.5px, transparent 0) 0 0 / 100% var(--line); }
+.daily_record .dr-ink, .daily_record .dr-lines textarea { grid-area: 1 / 1; font: 500 1em/var(--line) var(--letters); white-space: pre-wrap; overflow-wrap: anywhere; word-break: keep-all; padding: 0; letter-spacing: normal; }
+.daily_record .dr-ink { color: transparent; user-select: none; } .daily_record .dr-ink span { display: block; border-radius: 3px; }
+.daily_record .dr-ink .lit { background: color-mix(in srgb, var(--red) 16%, transparent); box-shadow: 0 4px 0 var(--red); } .daily_record .dr-ink .joins { background: color-mix(in srgb, var(--button) 30%, transparent); }
+.daily_record .dr-lines textarea { field-sizing: content; width: 100%; height: 100%; min-height: var(--line); background: none; box-shadow: none; border-radius: 0; resize: none; overflow: hidden; color: var(--on-paper); }
+.daily_record .dr-lines textarea::placeholder { color: var(--pencil); opacity: 1; } .daily_record .dr-lines:focus-within { background-color: color-mix(in srgb, var(--button) 12%, transparent); box-shadow: 0 3px 0 var(--on-paper); } .daily_record .dr-lines textarea:focus-visible { outline: 0; }
+.daily_record .dr-why { font-size: var(--small); font-weight: 700; margin-top: 11px; } .daily_record .dr-why::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px; background: var(--blue); border-radius: 2px; } .daily_record .dr-write .dr-why::before { background: var(--red); }
+.daily_record .dr-join-hint { margin-top: 6px; } .daily_record .dr-join-hint small { font-size: var(--small); } .daily_record .dr-longest, .daily_record .dr-joinable { font-weight: 700; overflow-wrap: anywhere; }
+
+/* ---- Pencil ---- */
+.daily_record .dr-pencil { margin-top: -6px; } .daily_record .dr-pencil h4 { grid-column: 2; padding-left: 16px; font-size: var(--small); font-weight: 500; color: var(--pencil); } .daily_record .dr-pencil ul { grid-column: 2; padding-left: 16px; }
+.daily_record .dr-offer { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 11px; text-align: left; color: var(--pencil); border-bottom: 1.5px dashed color-mix(in srgb, var(--on-paper) 40%, transparent); }
+.daily_record .dr-offer .knob { position: static; margin: 0 0 3px; flex: none; } .daily_record .dr-offer > span { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.3; } .daily_record .dr-offer small { font-size: var(--small); display: block; } .daily_record .dr-offer b { flex: none; color: var(--on-paper); }
+.daily_record .dr-offer.added > span { opacity: .8; } .daily_record .dr-offer.added .knob { background: var(--machine); color: var(--on-machine); box-shadow: none; }
+.daily_record .dr-remark { margin-top: 6px; }
+/* Taken out: struck through where it stood, one press inks it again. */
+.daily_record .dr-struck { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 12px; text-align: left; color: var(--pencil); border-bottom: 1.5px dashed color-mix(in srgb, var(--on-paper) 40%, transparent); }
+.daily_record .dr-struck s { flex: 1; min-width: 0; line-height: 1.4; overflow-wrap: anywhere; word-break: keep-all; text-decoration-thickness: 2px; } .daily_record .dr-struck b { flex: none; color: var(--on-paper); text-decoration: underline 4px var(--button); text-underline-offset: 6px; }
+/* His endings: closed they are one word in pencil beside the text, and take no line of it. */
+.daily_record .dr-name .dr-ends-key { font-weight: 500; font-size: var(--small); color: var(--pencil); }
+.daily_record .dr-ends li.counted { display: flex; gap: 12px; align-items: stretch; flex-direction: row-reverse; }
+.daily_record .dr-count { flex: none; min-width: 104px; min-height: 48px; padding: 2px 10px; border-radius: 7px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 8px; background: color-mix(in srgb, var(--button) 26%, var(--paper)); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--on-paper) 34%, transparent); }
+.daily_record .dr-count i { font-style: normal; font-size: var(--small); }
+.daily_record .dr-ends .dr-offer small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .daily_record .dr-ends .dr-offer > span { overflow: hidden; }
+
+/* ---- The record he has just left: one line that never scrolls away ---- */
+.drawer.daily_record .dr-way { position: absolute; top: 4px; right: 82px; min-height: 48px; max-width: calc(100% - 420px); display: flex; align-items: center; gap: 12px; padding: 0 14px; border-radius: 7px; font-size: var(--small); background: var(--machine); color: var(--on-machine); }
+.daily_record .dr-way > span { min-width: 0; line-height: 1.2; } .daily_record .dr-way small { font-size: var(--small); white-space: nowrap; } .daily_record .dr-way .dr-key { flex: none; text-align: center; }
+.daily_record .dr-way.asks { box-shadow: inset 0 -5px 0 var(--red); }
+.daily_record .dr-nth { display: none; }
+
+.daily_record .dr-key { min-height: 48px; min-width: 48px; text-align: left; font-weight: 700; line-height: 1.15; text-decoration: underline 4px var(--button); text-underline-offset: 6px; } .daily_record .dr-key[aria-expanded="true"] { text-decoration-color: var(--on-paper); }
+.daily_record .dr-name .dr-key { margin-top: -6px; }
+.daily_record .dr-tabs { display: flex; flex-wrap: wrap; gap: 0 26px; padding-left: calc(var(--name) + 16px); } .daily_record .dr-to { font-size: var(--small); color: var(--pencil); padding-left: calc(var(--name) + 16px); } .daily_record .dr-tabs + .dr-to { margin-top: -14px; }
+.daily_record .dr-note { font-weight: 700; }
+.daily_record .dr-there { border-top: 2px dashed var(--rule); padding-top: 10px; }
+.drawer.daily_record .dr-leaf { margin: 16px 0 0 16px; padding: 14px 22px 18px 42px; gap: 14px; border-top: 0; border-radius: 0 6px 6px 0; background: radial-gradient(circle at 13px 14px, var(--bed) 0 4.5px, transparent 5px) 0 0 / 26px 28px repeat-y, color-mix(in srgb, var(--paper) 93%, var(--bed)); scroll-margin: 10px; }
+.daily_record .dr-leaf h3 { font: 400 1.18em/1.4 var(--sign); } .daily_record .dr-leaf li { line-height: 1.5; overflow-wrap: anywhere; } .daily_record .dr-leaf .dr-key { font-weight: 500; } .daily_record .dr-old { white-space: pre-wrap; line-height: 1.6; } .daily_record .dr-leaf .dr-rings svg:last-child { display: none; }
+
+/* ---- The foot: Save, then the next pupil, in one place and one size ---- */
+.drawer.daily_record .of-main { align-items: center; } .drawer.daily_record .of-main .main .face { min-width: 270px; min-height: 60px; } .drawer.daily_record .save-note { font-size: var(--small); font-weight: 700; }
+
+@media (max-width: 699px) {
+  .drawer.daily_record { --name: 0px; }
+  .drawer.daily_record .strip:not(:has(.calm)) { margin-left: 0; }
+  .drawer.daily_record .dr-sheet, .drawer.daily_record .dr-leaf { margin-left: 0; padding: 10px 12px 14px 30px; gap: 10px; }
+  .daily_record .dr-rings { left: -7px; } .daily_record .dr-rings svg { width: 30px; height: 26px; }
+  .daily_record .dr-day { left: 12px; padding: 0 10px; }
+  .daily_record .dr-blanks { grid-template-columns: .8fr 1.35fr 1fr; gap: 10px; }
+  .daily_record .dr-choices, .daily_record .dr-choices.of-attendance, .daily_record .dr-choices.of-previousHomeworkAssessment { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 6px; }
+  .daily_record .dr-row { grid-template-columns: minmax(0, 1fr); } .daily_record .dr-name { flex-direction: row; align-items: center; justify-content: space-between; } .daily_record .dr-name .dr-key { margin: -10px 0; }
+  .daily_record .dr-write { border-left: 0; padding-left: 0; } .daily_record .dr-pencil h4, .daily_record .dr-pencil ul { grid-column: 1; padding-left: 0; } .daily_record .dr-tabs, .daily_record .dr-to { padding-left: 0; }
+  .daily_record .dr-up { margin: 0 -4px 0 -6px; padding: 8px 10px 20px; } .daily_record .dr-up-keys { width: 100%; } .daily_record .dr-up-keys { gap: 10px 8px; } .daily_record .dr-up-keys .yellow { flex: 1 1 150px; order: 2; } .daily_record .dr-up-keys .yellow:first-child:not(:last-child) { flex: 0 1 auto; order: 0; } .daily_record .dr-up-keys [data-press*=":code:"] { order: 1; }
+  /* The strips lie on one another: the first is read and settled, of the others the shafts are seen; so the text of the parent begins on this screen. */
+  .daily_record .dr-needs { gap: 0; } .daily_record .dr-up { max-height: 44dvh; overflow-y: auto; }
+  .daily_record .dr-up:not(:first-child) { height: 16px; min-height: 0; padding: 0; overflow: hidden; border-radius: 0 0 7px 7px; margin: 0 2px 0 0; } .daily_record .dr-up:not(:first-child) > * { visibility: hidden; }
+  .daily_record .dr-up-keys .face { padding: 4px 10px; }  .daily_record .dr-needs ~ .dr-codes .dr-why { display: none; }
+  .daily_record .dr-nth { display: inline; font: 700 var(--small)/1 var(--letters); margin-right: 8px; opacity: .8; }
+  .drawer.daily_record .dr-way { position: static; max-width: none; margin: 0 14px 6px 26px; justify-content: space-between; }
+  /* The note stands above the key: the key itself never leaves its place under the thumb. */
+  .drawer.daily_record .of-main .save-note { flex: 1 1 100%; order: 0; text-align: center; } .drawer.daily_record .of-main .main { flex: 1 1 100%; order: 3; }
+}

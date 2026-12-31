@@ -1,0 +1,95 @@
+/* The weekly report (IDEAS.md, "The weekly report"): the academy's printed form as one sheet, and beside it on the dark bed the week, cut into strips.
+   Red is what the LMS has, black what this press will write, yellow what can be pressed. Every rule is scoped under .drawer.cism. */
+.drawer.cism { --ink: color-mix(in srgb, var(--red) 86%, #5a0010); --line: color-mix(in srgb, var(--on-paper) 24%, var(--paper)); --slip: #fffdf4; --on-slip: #17201f; --mark: color-mix(in srgb, var(--button) 48%, var(--paper)); }
+@media (prefers-color-scheme: dark) { .drawer.cism { --ink: #ff8b73; --slip: #e9e4d3; --mark: color-mix(in srgb, var(--button) 40%, var(--paper)); } }
+@media (min-width: 1000px) { .drawer.cism { width: min(1240px, 94vw); } }
+.drawer.cism .inside { word-break: keep-all; overflow-wrap: anywhere; container-type: size; }
+/* The frame's own question names the fields by their codes; ours below says the same under the names of the form. */
+.drawer.cism .inside > .sheet.question:not(.cw-both) { display: none; }
+.drawer.cism .sheet.cw { background: none; box-shadow: none; padding: 0; gap: 0; }
+.drawer.cism small { font-size: max(var(--small), .9em); font-weight: 500; }
+.drawer.cism.hidden .cw :is(.cw-strip span, .cw-own span, textarea, .cw-before, .cw-gone s, .cw-both section p) { filter: blur(7px); }
+
+/* Paper keys lie flat; what is asked for next is yellow. */
+.cw-key { min-height: 48px; min-width: 48px; padding: 4px 14px; border-radius: 6px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 7px; line-height: 1.15; background: color-mix(in srgb, currentColor 9%, transparent); box-shadow: inset 0 -3px 0 color-mix(in srgb, currentColor 26%, transparent); }
+.cw-key.is-yellow { background: var(--button); color: var(--on-button); box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--button) 62%, #2c1a00); }
+.cw-key:not([aria-disabled]):active { transform: translateY(2px); box-shadow: none; } .cw-key[aria-disabled] { opacity: .55; cursor: default; } .cw-key[aria-pressed="true"] { background: var(--on-paper); color: var(--paper); }
+
+/* The way of the press, and beside each other what it says and the keys: the sheets get the height. */
+@media (min-width: 1000px) { .drawer.cism .foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 20px; align-items: center; padding-top: 6px; } .drawer.cism .foot > * { grid-column: 1 / -1; } .drawer.cism .foot > .state { grid-column: 1; min-height: 56px; align-items: center; } .drawer.cism .foot > .foot-keys { grid-column: 2; } }
+
+/* ---- The head of the form ---- */
+.cw-head { background: var(--paper); padding: 14px 24px 12px; border-top: 6px solid var(--on-paper); display: grid; gap: 4px; }
+.cw-head h3 { font: 400 1.7em/1.15 var(--sign); display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; } .cw-head h3 small { font-family: var(--letters); }
+.cw-sum { display: flex; flex-wrap: wrap; gap: 0 18px; } .cw-there { color: var(--ink); } .cw-warn { font-weight: 700; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; border-left: 6px solid var(--red); padding-left: 12px; }
+
+/* ---- The form and the week ---- */
+.cw-form { display: grid; grid-template-columns: minmax(0, 1fr); }
+.cw-field { background: var(--paper); border-top: 1.5px solid var(--line); padding: 0 24px; display: grid; min-width: 0; position: relative; align-content: start; } .cw-field > :last-child:not(.cw-name) { margin-bottom: 14px; }
+.cw-name { min-height: 54px; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; margin: 0 -24px; padding: 4px 24px; line-height: 1.2; } .cw-name b { font-weight: 700; font-size: 1.05em; }
+.cw-name i { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--button); color: var(--on-button); display: grid; place-items: center; box-shadow: 0 3px 0 color-mix(in srgb, var(--button) 60%, #3a2200); } .cw-name i svg { width: 15px; height: 15px; stroke-width: 3.6; transform: rotate(45deg); }
+.cw-field.is-open { box-shadow: inset 7px 0 0 var(--button); z-index: 1; } .is-open > .cw-name small { background: var(--button); color: var(--on-button); padding: 3px 10px; border-radius: 3px; font-weight: 700; white-space: nowrap; }
+.cw-before { opacity: .78; margin-bottom: 10px; line-height: 1.4; white-space: pre-wrap; } .cw-before small { font-weight: 700; margin-right: 10px; }
+.cw-stands { display: grid; min-width: 0; } .cw-stands:empty { display: none; } .cw-text { display: grid; gap: 7px; } .cw-field textarea { min-height: 84px; }
+.cw-own { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 14px; line-height: 1.45; padding: 3px 0; } .cw-own span { flex: 1 1 260px; } .cw-own small { opacity: .8; white-space: nowrap; } .cw-own.is-there { color: var(--ink); } .cw-own.is-there small { opacity: 1; }
+.cw-gone { color: var(--ink); display: grid; gap: 2px; margin-top: 8px; line-height: 1.4; } .cw-source { margin-top: 8px; opacity: .8; font-size: max(var(--small), .9em); }
+.cw-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; } .cw-tools small { flex: 1 1 100%; order: -1; } .cw-tools:empty { display: none; }
+
+/* A strip is one sentence, cut as it stands in the record. Its margin bears whose it is and of which day; the margin is not part of the text. */
+.cw-strip > button { width: 100%; min-height: 56px; display: grid; grid-template-columns: 116px minmax(0, 1fr) auto; align-items: center; gap: 0 12px; text-align: left; font-weight: 500; line-height: 1.38; color: var(--on-slip); background: linear-gradient(90deg, var(--who) 116px, var(--slip) 116px); padding: 7px 10px 7px 0; box-shadow: 0 2px 5px rgb(6 22 22 / .4); clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 25%, 100% 50%, calc(100% - 5px) 75%, 100% 100%, 0 100%); }
+.cw-strip small { padding: 0 6px 0 10px; color: var(--on-who); line-height: 1.2; display: grid; } .cw-strip small strong { font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.cw-strip i { width: 30px; height: 30px; border-radius: 50%; background: var(--button); color: var(--on-button); display: grid; place-items: center; } .cw-strip i svg { width: 17px; height: 17px; stroke-width: 3.6; transform: rotate(90deg); } .cw-strip > button > svg { opacity: .72; margin-right: 4px; }
+.cw-strip > button:not([aria-disabled]):active { transform: translateX(-4px); } .cw-strip > button[aria-disabled] { cursor: default; } .cw-strip > button[aria-disabled] i { background: color-mix(in srgb, var(--on-slip) 26%, var(--slip)); }
+/* Its place in the week stays open: the paper is gone, the words shine through, and below them stands where it lies. */
+.cw-strip.is-used > button { background: none; color: var(--on-machine); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--on-machine) 34%, transparent), inset 8px 0 0 var(--who); clip-path: none; } .cw-strip.is-used small { color: inherit; padding-left: 18px; } .cw-strip.is-used span { opacity: .86; } .cw-strip.is-used span b { display: block; color: var(--button); } .cw-strip.is-used svg { opacity: 1; } .cw-strip.is-in span b { font-weight: 700; }
+.cw-strip.is-in > button { box-shadow: none; clip-path: none; outline: 1.5px solid color-mix(in srgb, var(--on-paper) 30%, transparent); }
+.cw-strip.is-in > button { min-height: 48px; padding-block: 4px; } .cw-strip.is-guess > button { outline-style: dashed; outline-width: 2px; }
+.cw-text:has(.cw-strip) { gap: 5px; } .cw-guess { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; padding-bottom: 9px; line-height: 1.3; } .cw-guess p { flex: 1; min-width: 0; } .cw-guess .cw-key { flex: none; }
+[data-motion="full"] .cw-strip.is-new > button { animation: cw-lands .24s cubic-bezier(.2, .9, .3, 1.1); } @keyframes cw-lands { from { transform: translateX(46px) rotate(1.4deg); box-shadow: 0 12px 18px rgb(6 22 22 / .45); } }
+
+.cw-pile { padding: 14px 18px 18px; display: grid; gap: 12px; align-content: start; min-width: 0; background: color-mix(in srgb, var(--machine) 88%, #000); color: var(--on-machine); } .cw-pile :focus-visible { outline-color: var(--on-machine); }
+.cw-pile h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; } .cw-pile h3 b { font: 400 1.3em/1.2 var(--sign); color: var(--button); }
+.cw-pile > ul { display: grid; gap: 9px; } .cw-pile > ul:empty { display: none; }
+/* One row, and it stays above the sentences; what has no room is reached by pushing it aside. */
+.cw-tags { display: flex; flex-wrap: wrap; gap: 9px 6px; position: sticky; top: 0; z-index: 2; background: color-mix(in srgb, var(--machine) 88%, #000); } .cw-tags button { flex: 1 1 0; min-width: min-content; min-height: 48px; padding: 4px; position: relative; text-align: center; line-height: 1.15; word-break: keep-all; overflow-wrap: normal; font-size: max(11px, .92em); background: var(--who); color: var(--on-who); border-radius: 4px; opacity: .88; } .cw-tags button.is-all { background: var(--on-machine); color: var(--machine); font-weight: 700; } .cw-tags b { font: 400 1.15em/1 var(--sign); } .cw-tags strong { margin-right: 6px; } .cw-tags .is-all strong { margin: 0; } .cw-tags i { position: absolute; top: -7px; right: -4px; font: 400 max(11px, .95em)/21px var(--sign); width: 21px; height: 21px; text-align: center; border-radius: 50%; background: var(--red); color: #fff; }
+.cw-tags button[aria-pressed="true"] { opacity: 1; box-shadow: 0 0 0 3px color-mix(in srgb, var(--machine) 88%, #000), 0 0 0 6px var(--button); } .cw-tags { padding: 8px 18px; margin: -6px -18px -4px; }
+.cw-lacks:not(:empty) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; font-weight: 700; }
+/* Where a record is missing the pile has a hole in the pupil's colour, no paper. */
+.cw-hole { min-height: 60px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 5px 6px 5px 14px; border: 2.5px dashed var(--who); border-radius: 4px; background: rgb(0 0 0 / .28); } .cw-hole p { line-height: 1.3; } .cw-hole b { font-weight: 500; margin-left: 4px; } .cw-hole.is-failed { border-color: var(--red); } .cw-hole .reads { margin-right: 14px; }
+/* The records of the week as thin leaves, one for each day, with the number of their sentences. */
+.cw-days:not(:empty) { display: grid; gap: 7px; } .cw-days > div { display: flex; flex-wrap: wrap; gap: 13px; padding: 0 0 8px; }
+.cw-days button { min-height: 48px; min-width: 64px; padding: 4px 13px; background: var(--slip); color: var(--on-slip); border-radius: 2px; box-shadow: 3px 3px 0 color-mix(in srgb, var(--slip) 62%, #000), 6px 6px 0 color-mix(in srgb, var(--slip) 40%, #000); } .cw-days b { font-weight: 700; } .cw-days button small { margin-left: 8px; }
+.cw-days button[aria-pressed="false"] { background: none; color: inherit; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--on-paper) 55%, transparent); } .cw-days button[aria-pressed="false"] small { font-weight: 700; } .cw-days button[aria-pressed="false"] b { text-decoration: line-through 2px; }
+
+/* ---- The numbers: he rings one of the printed ones ---- */
+.cw-numbers:not(:empty) { background: var(--paper); border-top: 4px double var(--on-paper); padding: 14px 24px 18px; } .cw-how { display: grid; gap: 2px; padding-bottom: 10px; } .cw-how h3 { font: 400 1.35em/1.2 var(--sign); }
+.cw-class { border-top: 1.5px solid var(--line); padding: 10px 0; display: grid; gap: 8px; } .cw-class h4 { font: 400 1.3em/1.2 var(--sign); }
+.cw-mood { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 14px; } .cw-mood small, .cw-pupil small { display: block; opacity: .85; line-height: 1.2; }
+.cw-pupils, .cw-pupil { display: grid; gap: 6px; } .cw-pupil > strong { border-left: 8px solid var(--who); padding-left: 9px; line-height: 1.25; } .cw-pupil + .cw-pupil { border-top: 1px dotted var(--line); padding-top: 8px; }
+.cw-rings { display: flex; flex-wrap: wrap; gap: 0; align-items: center; min-height: 50px; } .cw-rings button:not(.cw-key) { width: 49px; height: 50px; font: 400 1.25em/1 var(--sign); display: grid; place-items: center; position: relative; z-index: 0; }
+.cw-rings button:not(.cw-key)::before { content: ""; position: absolute; inset: 4px 1px 3px 2px; border-radius: 52% 48% 47% 53% / 50% 54% 46% 50%; transform: rotate(-7deg); z-index: -1; }
+.cw-rings .was::before { border: 2.5px solid color-mix(in srgb, var(--on-paper) 34%, var(--paper)); }
+.cw-rings button[aria-pressed="true"]::before { border: 3.5px solid var(--on-paper); background: var(--mark); } .cw-rings button[aria-disabled] { cursor: default; } .cw-rings .cw-other svg { width: 20px; height: 20px; stroke-width: 2; opacity: .7; }
+[data-motion="full"] .cw-rings button[aria-pressed="true"]::before { animation: cw-ring .18s ease-out; } @keyframes cw-ring { from { transform: rotate(-7deg) scale(1.35); opacity: 0; } }
+.cw-rings.is-locked { gap: 10px; color: var(--ink); } .cw-rings.is-locked b { font: 400 1.4em/1 var(--sign); padding-left: 12px; } .cw-rings.is-typing { gap: 6px; } .cw-rings input { width: 96px; height: 50px; border: 0; border-radius: 4px; padding: 0 10px; font: 400 1.3em/1 var(--sign); color: var(--on-paper); background: color-mix(in srgb, var(--paper) 88%, #fff); box-shadow: inset 0 2px 5px rgb(6 22 22 / .3), inset 0 0 0 1.5px color-mix(in srgb, var(--on-paper) 45%, transparent); }
+@media (prefers-color-scheme: dark) { .cw-rings input { background: color-mix(in srgb, var(--paper) 84%, #000); } } .cw-bad { flex: 1 0 100%; color: var(--ink); font-weight: 700; }
+.cw-final { border-top: 1.5px solid var(--line); padding-top: 12px; display: flex; flex-wrap: wrap; gap: 2px 18px; } .cw-final b { font-weight: 500; } .cw-final.is-near b { font-weight: 700; }
+
+/* ---- Another text stood there ---- */
+.drawer.cism .cw-both { background: var(--paper); padding: 14px 24px 18px; gap: 14px; margin-bottom: 14px; } .cw-ask { font: 400 1.3em/1.25 var(--sign); } .cw-both section { display: grid; gap: 4px 18px; border-top: 1.5px solid var(--line); padding-top: 10px; } .cw-both h3 { grid-column: 1 / -1; } .cw-both small { font-weight: 700; } .cw-both p { white-space: pre-wrap; line-height: 1.45; } .cw-both .is-there { color: var(--ink); }
+
+/* On a table the week lies beside the form and stays in sight; in one hand it opens below the heading that he pressed. */
+@container (min-width: 860px) {
+  .cw-form:not(.is-shut) { grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); grid-template-rows: repeat(8, auto) minmax(0, 1fr); } .cw-form:not(.is-shut) > .cw-field { grid-column: 1; } .cw-form:not(.is-shut) > .cw-end { grid-column: 1; background: var(--paper); }
+  .cw-form > .cw-pile { grid-column: 2; grid-row: 1 / span 9; } .cw-form:not(.is-shut) > .cw-pile { position: sticky; top: 0; align-self: start; max-height: 100cqh; min-height: min(100%, 100cqh); overflow: auto; overscroll-behavior: auto; scrollbar-width: thin; }
+  .cw-form:not(.is-shut) { background: color-mix(in srgb, var(--machine) 88%, #000); } .cw-strip i svg { transform: none; }
+  .cw-head { grid-template-columns: minmax(0, 1fr) auto; column-gap: 24px; } .cw-head > * { grid-column: 1; } .cw-head > .cw-days { grid-column: 2; grid-row: 1 / span 3; align-content: start; } .cw-form.is-shut > .cw-pile { grid-column: auto; grid-row: auto; }
+  .cw-class { grid-template-columns: 210px minmax(0, 1fr); align-items: center; } .cw-mood { display: grid; justify-content: start; } .cw-pupil { grid-template-columns: 130px repeat(2, minmax(0, 1fr)); align-items: center; gap: 0 14px; } .cw-pupil > strong { overflow: hidden; }
+  .cw-both section { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 699px) {
+  .drawer.cism .inside { padding-left: 8px; padding-right: 6px; scrollbar-gutter: auto; } .cw-head, .cw-numbers:not(:empty), .drawer.cism .cw-both { padding-left: 14px; padding-right: 10px; } .cw-field { padding: 0 14px; } .cw-name { margin: 0 -14px; padding: 4px 14px; } .cw-pile { padding: 12px 10px 16px; }
+  .cw-pile:has(.cw-tags) > h3 { display: none; } .cw-tags { padding: 8px 10px; margin: -10px -10px -6px; gap: 10px; flex-wrap: nowrap; } .cw-tags button { font-size: 1em; white-space: nowrap; min-width: 0; flex: 1 1 auto; } .cw-tags button:first-child { flex: 0 0 48px; display: grid; place-items: center; padding: 0; } .cw-tags button:last-child { display: flex; align-items: center; justify-content: flex-end; } .cw-tags button:last-child svg { margin-left: 4px; } .cw-strip > button, .cw-strip.is-in > button { display: block; position: relative; background: linear-gradient(90deg, var(--who) 9px, var(--slip) 9px); padding: 8px 50px 9px 19px; } .cw-strip small, .cw-strip.is-used small { padding: 0; margin-right: 8px; color: var(--on-slip); display: inline; font-weight: 700; } .cw-strip.is-used small { color: inherit; } .cw-strip small strong { white-space: nowrap; } .cw-strip > button > :is(i, svg) { position: absolute; right: 9px; top: 50%; margin-top: -15px; }
+  .cw-tools { gap: 6px; } .cw-tools .cw-key { padding-inline: 9px; } .cw-tools .cw-key svg { display: none; }
+  .cw-days > div { gap: 11px; } .cw-days button { padding: 4px 9px; } .drawer.cism .foot-keys:not(:has(.of-stand .key + .key)) { flex-flow: row nowrap; } .drawer.cism .foot-keys:not(:has(.of-stand .key + .key)) > .of-stand { width: auto; flex: 0 1 auto; } .drawer.cism .foot-keys:not(:has(.of-stand .key + .key)) > .of-main { width: auto; flex: 1 1 0; } .drawer.cism .foot-keys .key .face { padding-inline: 10px; } .drawer.cism .state { min-height: calc(var(--text) * 2.2); }
+}

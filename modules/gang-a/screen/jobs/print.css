@@ -1,0 +1,93 @@
+/* The machine between what is to come and what has come. Behind it stand the sheets as they will come out, in front of it lie those that did.
+   Every rule is scoped under .drawer.print. */
+.drawer.print { --stop: #b92d17; --on-stop: #fff; --side: 46%; --fold: 26px; }
+@media (prefers-color-scheme: dark) { .drawer.print { --stop: #f0705a; --on-stop: #1c0703; } }
+.drawer.print .inside { padding-bottom: 12px; }
+.drawer.print .strip:has(.calm) { display: none; }
+.drawer.print .pr { flex: 1 0 auto; display: grid; grid-template-rows: minmax(210px, 1fr) auto auto; padding-top: 4px; color: var(--on-bed); }
+.drawer.print .pr-out { grid-template-rows: auto minmax(230px, 1fr); }
+.drawer.print .pr-short { grid-template-rows: minmax(150px, 1fr) auto minmax(150px, 1fr); } .drawer.print .pr-short .pr-machine { padding-bottom: 10px; }
+
+/* ---- The sheets ---- */
+.drawer.print :is(.pr-feeder, .pr-tray:not(.empty)) { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); gap: 0 22px; min-height: 0; }
+.drawer.print .pr-feeder { padding: 0 12px 0 14px; overflow: hidden; }
+.drawer.print .pr-stand { container-type: size; min-height: 150px; position: relative; }
+.drawer.print .pr-hold { --step: min(62px, 42cqw / max(1, var(--n) - 1)); --w: min(96cqw - 30px - var(--step) * (var(--n) - 1), 330px, 100cqh * 1.02); position: absolute; right: 26px; top: max(32px, 100cqh - var(--w) * 1.36); width: calc(var(--w) + var(--step) * (var(--n) - 1)); height: calc(var(--w) * 1.414); }
+.drawer.print .pr-tray .pr-hold { top: 26px; }
+.drawer.print .pr-stack { position: absolute; left: calc(var(--step) * var(--i, 0)); top: 0; width: var(--w); height: 100%; background: #fff; border-radius: 1px; }
+.drawer.print .pr-stack.none { background: none; border: 3px dashed color-mix(in srgb, var(--on-bed) 55%, transparent); }
+.drawer.print .pr-paper { background: #fdfcf8; padding: 0; display: block; width: 100%; height: 100%; box-shadow: none; border: 0; clip-path: polygon(0 0, calc(100% - var(--fold)) 0, 100% var(--fold), 100% 100%, 0 100%); outline: 1px solid #75807f; outline-offset: -1px; }
+.drawer.print .pr-stack:not(.front) .pr-paper { filter: brightness(.86); }
+.drawer.print .pr-paper img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: center top; }
+.drawer.print .pr[data-color="monochrome"] .pr-paper img { filter: grayscale(1) contrast(1.1); }
+.drawer.print .pr-corner { position: absolute; right: 0; top: 0; width: var(--fold); height: var(--fold); clip-path: polygon(0 0, 100% 100%, 0 100%); background: repeating-linear-gradient(0deg, #54605f 0 2px, transparent 2px 6px) 4px 4px / 70% 100% no-repeat, #dfe3dc; }
+.drawer.print .pr-corner.bare { background: linear-gradient(45deg, #fff, #d4d9d2); }
+/* How many lie in this pile, at the right edge of its paper. */
+.drawer.print .pr-each { position: absolute; z-index: 51; left: calc(var(--step) * var(--i) + var(--w)); transform: translateX(-100%); top: calc(var(--fold) + 8px); min-width: 40px; padding: 5px 6px 2px; background: #10201f; color: #fff; font: 400 min(28px, calc(var(--text) * 1.65))/1 var(--sign); text-align: center; }
+.drawer.print .pr-gaps { display: grid; gap: 4px; } .drawer.print .pr-gaps li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; } .drawer.print .pr-gaps small { font-size: var(--small); white-space: nowrap; }
+.drawer.print .pr-band { position: absolute; left: -12%; right: -12%; top: 40%; padding: 6px 0 3px; background: var(--stop); color: var(--on-stop); font: 400 min(min(34px, calc(var(--text) * 2.00)), 15cqw)/1.15 var(--sign); text-align: center; transform: rotate(-9deg); letter-spacing: .12em; }
+
+.drawer.print .pr-words { align-self: center; display: grid; gap: 2px; justify-items: start; padding: 12px 0; min-width: 0; }
+.drawer.print .pr-words > p { line-height: 1.3; }
+.drawer.print .pr-title { font: 700 1.18em/1.25 var(--letters); overflow-wrap: anywhere; }
+.drawer.print .pr-words > .pr-count { font: 400 clamp(min(56px, calc(var(--text) * 3.29)), 9vh, min(92px, calc(var(--text) * 5.41)))/1 var(--sign); margin: 8px 0 -2px; }
+.drawer.print .pr-said { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; } .drawer.print .pr-said .pr-count { font: 400 clamp(min(56px, calc(var(--text) * 3.29)), 9vh, min(92px, calc(var(--text) * 5.41)))/1 var(--sign); } .drawer.print .pr-said span { font-size: 1.1em; font-weight: 700; }
+.drawer.print .pr-short .pr-count { font-size: clamp(min(46px, calc(var(--text) * 2.71)), 7vh, min(80px, calc(var(--text) * 4.71))); } .drawer.print .pr-short .pr-words { padding: 6px 0; }
+.drawer.print .pr-words .key { margin-top: 10px; }
+.drawer.print .pr-words .plain { padding: 0; box-shadow: none; } .drawer.print .pr-words .plain .face { border: 2px solid color-mix(in srgb, var(--on-bed) 60%, transparent); min-height: 48px; }
+.drawer.print .pr-names { display: grid; justify-self: stretch; }
+.drawer.print .pr-names button { width: 100%; min-height: 48px; text-align: left; padding: 3px 10px; border-radius: 4px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; line-height: 1.2; } .drawer.print .pr-names strong { overflow-wrap: anywhere; } .drawer.print .pr-names small { font-size: var(--small); white-space: nowrap; }
+.drawer.print .pr-names [aria-pressed="true"] { background: color-mix(in srgb, var(--on-bed) 12%, transparent); }
+
+/* ---- The machine ---- */
+.drawer.print .pr-machine { position: relative; z-index: 60; background: linear-gradient(180deg, color-mix(in srgb, var(--machine) 74%, #fff) 0, color-mix(in srgb, var(--machine) 93%, #fff) 26px); color: var(--on-machine); border-radius: 12px 12px 6px 6px; padding: 20px 16px 14px; display: grid; gap: 12px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16), 0 -8px 16px -6px rgb(6 22 22 / .5), 0 6px 0 color-mix(in srgb, var(--machine) 60%, #000), 0 14px 16px -4px rgb(6 22 22 / .45); }
+.drawer.print .pr-machine :focus-visible { outline-color: var(--on-machine); }
+.drawer.print .pr-mouth { position: absolute; left: 18px; right: 18px; top: 6px; height: 7px; border-radius: 4px; background: #050d0e; box-shadow: 0 1px 0 rgb(255 255 255 / .3); }
+.drawer.print .pr-who { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.drawer.print .pr-plate { display: grid; min-width: 0; flex: 1 1 180px; }
+/* Four places beside the name squeeze its ink into four lines: from the second printer on they stand in a row of their own. */
+.drawer.print .pr-who:has(.pr-other + .pr-other) { display: grid; grid-template-columns: minmax(0, 1fr); } .drawer.print .pr-who:has(.pr-other + .pr-other) .pr-others { justify-content: flex-start; }
+.drawer.print .pr:has(.pr-slip):not(.pr-out, .pr-short) { grid-template-rows: minmax(160px, 1fr) auto auto; } .drawer.print .pr-plate strong { font: 400 1.65em/1.15 var(--sign); overflow-wrap: anywhere; } .drawer.print .pr-plate small { font-size: max(11px, .88em); line-height: 1.25; }
+.drawer.print .pr-lamp { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 7px; background: #7ddc9a; box-shadow: 0 0 7px #7ddc9a; } .drawer.print .dead .pr-lamp { background: none; box-shadow: inset 0 0 0 2px currentColor; }
+.drawer.print .dead .pr-plate strong { opacity: .75; }
+.drawer.print .pr-others { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.drawer.print .pr-other { min-height: 52px; min-width: 52px; display: flex; align-items: center; gap: 9px; text-align: left; padding: 4px 12px 7px; border-radius: 8px 8px 4px 4px; background: color-mix(in srgb, var(--machine) 84%, #fff); box-shadow: inset 0 -4px 0 var(--button), 0 3px 5px rgb(0 0 0 / .4); font-weight: 700; line-height: 1.12; }
+.drawer.print .pr-other small { display: block; font-size: var(--small); font-weight: 500; } .drawer.print .pr-other[aria-disabled] { box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 40%, transparent); background: none; cursor: default; }
+.drawer.print .pr-other:not([aria-disabled]):active { transform: translateY(2px); }
+.drawer.print .pr-way { display: flex; flex-wrap: wrap; gap: 10px 14px; justify-content: space-between; } .drawer.print .pr-way > p { font-weight: 700; font-size: 1.1em; }
+.drawer.print :is(.pr-groove, .pr-copies) { display: flex; align-items: stretch; border-radius: 10px; padding: 3px; background: color-mix(in srgb, var(--machine) 62%, #000); box-shadow: inset 0 3px 6px rgb(0 0 0 / .6), 0 1px 0 rgb(255 255 255 / .16); }
+.drawer.print .pr-groove button { min-height: 48px; min-width: 58px; padding: 2px 12px; border-radius: 7px; font-weight: 700; } .drawer.print .pr-groove span { border-bottom: 3px solid var(--button); padding-bottom: 1px; }
+.drawer.print .pr-groove [aria-pressed="true"] { background: linear-gradient(#f4f8f8, #b4c2c5); color: #10201f; box-shadow: 0 3px 4px rgb(0 0 0 / .55), inset 0 1px 0 #fff; cursor: default; } .drawer.print .pr-groove [aria-pressed="true"] span { border-color: transparent; }
+.drawer.print .pr-groove .cannot span { text-decoration: line-through 3px var(--red); border-color: transparent; }
+.drawer.print .pr-copies button { width: 48px; min-height: 48px; font: 400 1.6em/1 var(--sign); color: var(--button); } .drawer.print .pr-copies button[aria-disabled] { color: inherit; opacity: .4; cursor: default; } .drawer.print .pr-copies output { align-self: center; min-width: 3em; text-align: center; font-weight: 700; }
+.drawer.print .pr-counted { font-size: max(var(--small), .95em); }
+.drawer.print .pr-drive { text-align: left; min-height: 48px; display: flex; flex-wrap: wrap; gap: 0 10px; align-items: center; cursor: default; font-size: max(var(--small), .92em); opacity: .85; } .drawer.print .pr-drive span { font-weight: 700; } .drawer.print .pr-drive small { font-size: 1em; }
+
+/* On Drive instead of on paper: no mouth, no steel; a folder with its tab. */
+.drawer.print .pr-folder { background: linear-gradient(180deg, color-mix(in srgb, var(--blue) 62%, #10201f), color-mix(in srgb, var(--blue) 46%, #10201f)); color: #fff; border-radius: 4px 14px 8px 8px; }
+.drawer.print .pr-folder::before { content: ""; position: absolute; left: 0; top: -14px; width: 38%; height: 15px; border-radius: 10px 14px 0 0; background: color-mix(in srgb, var(--blue) 62%, #10201f); }
+.drawer.print .pr-folder :focus-visible { outline-color: #fff; }
+.drawer.print .pr-folder .plain { padding: 0; box-shadow: none; } .drawer.print .pr-folder .plain .face { border: 2px solid rgb(255 255 255 / .6); min-height: 48px; }
+.drawer.print .pr-file { font-weight: 700; font-size: 1.1em; overflow-wrap: anywhere; }
+
+/* The slip that hangs on the machine only when something is not as usual; red when it does not go so. */
+.drawer.print .pr-slip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 -6px; padding: 8px 14px; background: #fbf6e4; color: #10201f; border-radius: 2px; box-shadow: 0 4px 8px rgb(0 0 0 / .45); transform: rotate(-.5deg); word-break: keep-all; }
+.drawer.print .pr-slip :focus-visible { outline-color: currentColor; } .drawer.print .pr-slip p { flex: 1 1 200px; display: grid; line-height: 1.25; } .drawer.print .pr-slip b { font-size: 1.18em; } .drawer.print .pr-slip small { font-size: var(--small); } .drawer.print .pr-waits:not(:last-child) { margin-bottom: 5px; padding-bottom: 5px; border-bottom: 1px solid rgb(16 32 31 / .35); }
+.drawer.print .pr-slip.stops { background: var(--stop); color: var(--on-stop); }
+.drawer.print .pr-slip .key { min-height: 48px; padding: 0; box-shadow: none; } .drawer.print .pr-slip .key .face { min-height: 48px; padding: 3px 16px; } .drawer.print .pr-slip .plain .face { border: 2px solid color-mix(in srgb, currentColor 65%, transparent); }
+
+/* ---- In front of it ---- */
+.drawer.print .pr-tray.empty { height: 12px; margin: 6px 26px 0; border-radius: 0 0 8px 8px; background: color-mix(in srgb, var(--bed) 55%, #10201f); box-shadow: inset 0 4px 6px rgb(6 22 22 / .6); }
+.drawer.print .pr-tray:not(.empty) { overflow: hidden; margin: 6px 8px 0; padding: 0 10px; background: linear-gradient(180deg, color-mix(in srgb, var(--bed) 58%, #10201f), color-mix(in srgb, var(--bed) 90%, #10201f) 40px); border-radius: 0 0 10px 10px; box-shadow: inset 0 8px 14px rgb(6 22 22 / .55); }
+
+/* ---- What moves: the sheets go down into the machine, and come out in front ---- */
+.drawer.print .pr-in .pr-hold { transform: translateY(46%); } .drawer.print .pr-unsure .pr-hold { transform: translateY(62%); }
+[data-motion="full"] .drawer.print .pr-hold { transition: transform .38s cubic-bezier(.4, 0, .7, 1); } [data-motion="full"] .drawer.print .pr-tray .pr-hold { animation: pr-comes .34s cubic-bezier(.2, .7, .3, 1); }
+@keyframes pr-comes { from { transform: translateY(-85%); } }
+[data-motion="full"] .drawer.print .pr-slip { animation: pr-hangs .2s ease-out; } @keyframes pr-hangs { from { transform: translateY(12px) rotate(1.5deg); opacity: 0; } }
+
+@media (max-width: 699px) {
+  .drawer.print { --side: 44%; } .drawer.print .pr { grid-template-rows: minmax(190px, 1fr) auto auto; } .drawer.print .pr-out { grid-template-rows: auto minmax(230px, 1fr); } .drawer.print .pr-short { grid-template-rows: minmax(150px, 1fr) auto minmax(150px, 1fr); }
+  .drawer.print :is(.pr-feeder, .pr-tray:not(.empty)) { gap: 0 12px; padding: 0 6px; } .drawer.print { --fold: 20px; } .drawer.print .pr-plate small { font-size: var(--small); } .drawer.print .pr-hold { right: 18px; --w: min(100cqw - 22px - var(--step) * (var(--n) - 1), 100cqh * 1.02); --step: min(30px, 34cqw / max(1, var(--n) - 1)); }
+  .drawer.print .pr-each { top: calc(var(--fold) + 6px + 36px * var(--i)); } .drawer.print .pr-machine { padding: 18px 12px 12px; gap: 8px; } .drawer.print .pr-title { font-size: 1.05em; } .drawer.print :is(.pr-words > .pr-count, .pr-said .pr-count) { font-size: min(54px, calc(var(--text) * 3.18)); } .drawer.print .pr-names button { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 4px 6px; }
+}

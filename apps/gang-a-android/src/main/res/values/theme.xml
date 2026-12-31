@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- One dark board by day and night: it also stands in the recent apps in place of a picture of the page. -->
+    <color name="board">#10302B</color>
+    <color name="paper">#FFF4DC</color>
+    <color name="pen">#FF5A36</color>
+
+    <!-- DayNight, because WebView tells the page light or dark from the theme. -->
+    <style name="Board" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@color/board</item>
+    </style>
+</resources>

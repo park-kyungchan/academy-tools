@@ -1,0 +1,3 @@
+/* The styles of one job: everything below its own drawer, so that no other tool is touched. The pattern for screen/jobs/<job>.css. */
+.drawer.star_map .b-list ul { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.drawer.star_map .b-list li::before { content: "\2605"; margin-right: .4em; }

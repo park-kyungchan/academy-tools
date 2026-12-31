@@ -1,0 +1,137 @@
+name: gang-a android
+# The app has no other place to be built: neither the server nor the PC has the Android tools. So this runs for a
+# draft too, unlike rust.yml, and only when something of the app changed. It holds no key; the bundle is unsigned. The
+# trial app beside it is signed with a key that trial.sh makes and throws away within the step.
+#
+# Tests and bundle are separate jobs: Robolectric fetches an Android image that Gradle's digests do not cover, and that
+# image must not run beside what the teacher signs.
+#
+# The emulated phone costs minutes, so no push starts it: put the label `gang-a-emulator` on the pull request (take it off and
+# put it on again for another run), or start the workflow by hand with `emulator`.
+#
+# This repository is public: whoever is signed in can download what a run uploads. So no run gets the real address of the page: no
+# secret is named here, and build.gradle.kts refuses in a hosted run every address that is not an invented one (R24 of
+# specs/gang-a/android.md). The bundle for his phone is built elsewhere: sign.md.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+    paths: ['apps/gang-a-android/**', '.github/workflows/gang-a-android.yml']
+  push:
+    branches: [main]
+    paths: ['apps/gang-a-android/**', '.github/workflows/gang-a-android.yml']
+  workflow_dispatch:
+    inputs:
+      emulator:
+        description: Try the trial app on an emulated phone
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  # A label is a run of its own: another label must not stop the run of a push.
+  group: gang-a-android-${{ github.ref }}-${{ github.event.label.name }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+    working-directory: apps/gang-a-android
+jobs:
+  tests:
+    if: github.event.action != 'labeled' || github.event.label.name == 'gang-a-emulator'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Wrapper and Java
+        run: |
+          echo '621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+      # The digest of every library and plugin is in gradle/verification-metadata.xml. After a change of a version, delete
+      # that file: the run then writes it anew, offers it as an artifact and ends red, so that nobody merges without it.
+      - name: Write the digests when they are missing
+        id: digests
+        run: |
+          [[ -f gradle/verification-metadata.xml ]] && exit 0
+          ./gradlew --no-configuration-cache --write-verification-metadata sha256 lintRelease compileReleaseUnitTestSources compileTrialUnitTestSources bundleRelease assembleTrial
+          echo "written=true" >> "$GITHUB_OUTPUT"
+      - name: Lint and tests
+        run: ./gradlew --continue lintRelease testReleaseUnitTest testTrialUnitTest
+      - name: Lint in the log
+        if: always()
+        run: cat build/reports/lint-results-release.txt || true
+      - name: A malformed address is refused
+        if: ${{ !cancelled() }}
+        run: ./refuses.sh
+      - name: A signed bundle is found out
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/signed/META-INF" && cd "$RUNNER_TEMP/signed"
+          touch META-INF/UPLOAD.RSA && zip -q signed.aab META-INF/UPLOAD.RSA
+          if "$GITHUB_WORKSPACE/apps/gang-a-android/bundle.sh" --look "$PWD/signed.aab"; then exit 1; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.digests.outputs.written == 'true' && always()
+        with:
+          name: verification-metadata
+          path: apps/gang-a-android/gradle/verification-metadata.xml
+          retention-days: 1
+      - name: The digests are not in the repository
+        if: steps.digests.outputs.written == 'true' && always()
+        run: echo 'Commit gradle/verification-metadata.xml from the artifact.' && exit 1
+
+  # Every pull request and every push: the bundle with the invented address, which opens nothing, and the trial app.
+  bundle:
+    needs: tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GANGA_BUILD: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Wrapper and Java
+        run: |
+          echo '621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+      - run: ./bundle.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gang-a-unsigned-invented-address
+          path: apps/gang-a-android/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+          retention-days: 5
+      - name: The trial app, signed with a key of this step alone
+        run: ./trial.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gang-a-trial
+          path: apps/gang-a-android/build/outputs/trial/gang-a-trial.apk
+          if-no-files-found: error
+          retention-days: 5
+
+  # By hand only. It gets the finished file and nothing of the build, and reads it once more before it starts it.
+  emulator:
+    needs: bundle
+    if: inputs.emulator || github.event.action == 'labeled'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gang-a-trial
+          path: ${{ runner.temp }}/trial
+      - name: The same file
+        run: ./trial.sh --look "$RUNNER_TEMP/trial/gang-a-trial.apk"
+      - name: On an emulated phone
+        run: ./trial/emulator.sh "$RUNNER_TEMP/trial/gang-a-trial.apk" "$RUNNER_TEMP/pictures"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: gang-a-emulator-pictures
+          path: ${{ runner.temp }}/pictures
+          retention-days: 5

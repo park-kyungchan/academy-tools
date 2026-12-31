@@ -1,0 +1,35 @@
+[Unit]
+Description=Palantir Gang-A: the service between his pages and the store
+Documentation=https://github.com/park-kyungchan/academy-tools/blob/main/specs/gang-a/install.md
+After=ap-pg.service
+StartLimitIntervalSec=0
+ConditionPathExists=!/var/lib/gang-a/install/closed
+
+[Service]
+ExecStart=/usr/local/bin/bun --no-env-file /opt/gang-a/current/modules/gang-a/service/main.ts /etc/gang-a/service.json
+Restart=always
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=20
+UMask=0077
+StateDirectory=gang-a/service
+StateDirectoryMode=0700
+RuntimeDirectory=gang-a
+RuntimeDirectoryMode=0700
+# No network at all: tailscale serve hands requests to its socket, and the store is reached by a file or a socket.
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/ontology-platform/academy
+LimitCORE=0
+CPUWeight=300
+CPUQuota=60%
+MemoryMax=384M
+OOMScoreAdjust=-300
+
+[Install]
+WantedBy=multi-user.target

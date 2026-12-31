@@ -1,0 +1,17 @@
+name: Cache
+# Saves the Rust cache that pull requests and train candidates restore; only runs of main save it.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Cargo.lock'
+      - 'Cargo.toml'
+      - '**/Cargo.toml'
+      - '.cargo/**'
+      - 'rust-toolchain.toml'
+      - '.github/workflows/rust.yml'
+permissions:
+  contents: read
+jobs:
+  cache:
+    uses: ./.github/workflows/rust.yml

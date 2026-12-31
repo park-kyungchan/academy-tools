@@ -1,0 +1,29 @@
+{
+  "paths": [
+    "modules/*/screen/**",
+    "modules/*/preview/**",
+    "modules/*/contract/words.ts",
+    "modules/*/contract/words/**",
+    "modules/*/rehearsal/front.ts",
+    "modules/*/rehearsal/tests/front.test.ts",
+    "modules/academy-workbench/app/student-audit-viewer/view.ts",
+    "modules/academy-workbench/app/student-audit-viewer/lesson.ts",
+    "modules/academy-workbench/app/student-audit-viewer/presentation.ts",
+    "modules/academy-workbench/app/standalone/src/client/**",
+    "apps/academy/dc-gang-a/src/academy/web/**",
+    "apps/gang-a-android/trial/page.js",
+    "apps/gang-a-android/**/Lesson.kt",
+    "**/*.css",
+    "**/*.html",
+    "**/*.svg",
+    "**/*.glb",
+    "**/*.gltf",
+    "**/res/layout*/**",
+    "**/res/drawable*/**",
+    "**/res/values*/**",
+    "**/res/mipmap*/**"
+  ],
+  "not": [
+    "crates/*/tests/fixtures/**"
+  ]
+}

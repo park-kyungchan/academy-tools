@@ -1,0 +1,16 @@
+/** The units of the profile plan that harness/atomic_context.ts selects from: identity, order and targets. The plan itself is a
+ * record of past work and stays outside this repository. */
+export const profileOntologyRefactorPlan={
+  revision:'2026-10-08-native-integration-r1',
+  northStar:'Progressively establish an AIP/Foundry-class Ontology-driven profile: Lead and Agents understand user context through hierarchical, structured, typed data, logic, actions and governance that actual consumers use. This is a local architectural ambition, not a claim of Palantir product parity or an account integration.',
+  deliveryUnits:[
+    {id:'P0_scope_and_disposition',dependsOn:[],targets:['docs/profile-ontology-refactor-plan.ts','docs/workflow-routing.json','harness/context_routing.ts','AGENTS.md','This profile native Skill provenance']},
+    {id:'P1_atomic_context_contracts',dependsOn:['P0_scope_and_disposition'],targets:['docs/academy-operational-contract.json','docs/hermes-backend-profile.ts','handoffs/workflow-current-state.json','harness/context_routing.ts','tests/harness/contextRouting.test.ts','tests/harness/workflowCheckpoint.test.ts']},
+    {id:'L1_lossless_context_transport',dependsOn:['P1_atomic_context_contracts'],targets:['harness/workflow_checkpoint.ts','tests/harness/workflowCheckpoint.test.ts','tests/harness/fixtures/workflowFixedClock.ts','docs/profile-ontology-refactor-plan.ts','handoffs/workflow-current-state.json']},
+    {id:'L2_reusable_source_dialogue_contract',dependsOn:['L1_lossless_context_transport'],targets:['docs/bot-development-contract.ts','docs/bot-development-runbook.ts','harness/bot_governance.ts','harness/bot_dialogue.ts','harness/context_routing.ts','tests/harness/botDialogue.test.ts','tests/harness/workflowCheckpoint.test.ts','package.json','handoffs/workflow-current-state.json']},
+    {id:'P2_native_work_and_evaluation_binding',dependsOn:['P1_atomic_context_contracts'],targets:['docs/bot-development-contract.ts','docs/bot-development-runbook.ts','harness/bot_governance.ts','tests/harness/botGovernance.test.ts','This profile SOUL/Skills through native writers']},
+    {id:'P3_authentication_and_original_recovery_proving_case',dependsOn:['P1_atomic_context_contracts','P2_native_work_and_evaluation_binding'],targets:['src/academy/application.ts','src/academy/server.ts','src/academy/web/client.ts','src/academy/web/clinicWorkView.ts','src/academy/web/teacherObservationEditor.ts','src/academy/records.ts','src/academy/postgresStore.ts','tests/academy/teacherClinicReviewBlockers.test.ts']},
+    {id:'P4_whole_profile_consumer_migration',dependsOn:['P3_authentication_and_original_recovery_proving_case'],targets:['The P0 whole-profile coverage map','Remaining existing profile/repository workflow consumers','Native-required entries and maintained Skill references']},
+    {id:'L3_dual_repository_native_consumption',dependsOn:[],targets:['docs/repository-bindings.json','docs/hermes-backend-profile.ts','harness/repository_bindings.ts','harness/atomic_context.ts','harness/context_routing.ts','docs/workflow-routing.json','handoffs/workflow-current-state.json','Existing native source-review plugin and separately admitted profile configuration']},
+  ],
+} as const;

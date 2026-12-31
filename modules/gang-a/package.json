@@ -1,0 +1,28 @@
+{
+  "name": "@palantirkc/gang-a",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Palantir Gang-A: the lesson screen, its service and its runner. contract/ is what every part shares.",
+  "scripts": {
+    "test": "bun test",
+    "schema:build": "bun contract/schema/build.ts",
+    "schema:try": "bun contract/schema/try/rules.ts",
+    "fake:edu-ops": "bun contract/fake/edu-ops.ts",
+    "service": "bun service/main.ts"
+  },
+  "engines": {
+    "bun": ">=1.4.3"
+  },
+  "dependencies": {
+    "three": "0.188.0",
+    "zod": "4.6.6"
+  },
+  "devDependencies": {
+    "@fontsource/do-hyeon": "5.3.1",
+    "@fontsource/ibm-plex-sans-kr": "5.3.1",
+    "@types/bun": "1.4.3",
+    "@types/three": "0.188.0"
+  },
+  "packageManager": "bun@1.4.3"
+}

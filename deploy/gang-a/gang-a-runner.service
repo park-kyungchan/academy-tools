@@ -1,0 +1,35 @@
+[Unit]
+Description=Palantir Gang-A: carries out what he approved, through edu-ops
+Documentation=https://github.com/park-kyungchan/academy-tools/blob/main/specs/gang-a/install.md
+After=ap-pg.service network-online.target tailscaled.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+ConditionPathExists=!/var/lib/gang-a/install/closed
+ConditionPathExists=!/var/lib/gang-a/install/runner-closed
+
+[Service]
+ExecStart=/usr/local/bin/bun --no-env-file /opt/gang-a/current/modules/gang-a/runner/main.ts /etc/gang-a/runner.json
+Restart=always
+RestartSec=5
+# Another runner works: starting this one again and again would not change it.
+RestartPreventExitStatus=4
+# The stop reaches the runner alone, and a print on its way may take 25 minutes to end.
+KillMode=mixed
+TimeoutStopSec=1600
+UMask=0077
+Environment=HOME=/root
+StateDirectory=gang-a/runner
+StateDirectoryMode=0700
+RuntimeDirectory=gang-a-runner
+RuntimeDirectoryMode=0700
+# The worker of edu-ops and Drive want the plans below /tmp, which the host empties at each boot.
+BindPaths=/var/lib/gang-a/plans:/tmp/gang-a-plans
+NoNewPrivileges=yes
+ProtectSystem=full
+LimitCORE=0
+CPUWeight=50
+CPUQuota=40%
+MemoryMax=768M
+
+[Install]
+WantedBy=multi-user.target

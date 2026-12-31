@@ -1,0 +1,20 @@
+/** Words that only the room has, English and Korean. Rule: a job brings its own words in its face; here stands what belongs to the room itself. */
+import type { Line } from "../../contract/words.ts";
+
+/** The name of the place, the same in every language. */
+export const NAME = "Palantir Gang-A";
+export const ROOM_WORDS: Readonly<Record<string, Line>> = {
+  "room.board": ["What is still open", "아직 열려 있는 것"], "room.case": ["On the wall", "벽장"], "room.machines": ["Machines", "기계"],
+  "room.quiet": ["nothing waits", "기다리는 것 없음"], "room.waits_n": ["{n} waiting", "{n}건 대기"], "room.back": ["Back to the room", "방으로"], "room.home_n": ["{n} home today", "오늘 {n}개 해결"], "room.gate_n": ["{n} at the gate, being kept", "{n}개 저장하는 중"],
+  "room.rest": ["{n} more", "{n}개 더"], "room.sections": ["{n} sections", "단원 {n}개"], "room.rest_long": ["{s} more sections with {n} open", "단원 {s}개 더, {n}문항"], "room.opens": ["opens", "열기"], "room.weeks_n": ["{n} weeks", "{n}주"], "room.week_1": ["1 week", "1주"], "room.new": ["this week", "이번 주"],
+  "room.line_open": ["{n} items open", "열린 문항 {n}개"], "room.line_waits": ["{n} jobs wait", "기다리는 일 {n}건"], "room.line_clear": ["Nothing open. The bench is clear.", "열린 것 없음. 오늘 일을 마쳤습니다."], "room.for_whom": ["For whom", "누구 것"],
+  // The flags in a shaft: what calls, in the order of a lesson. Short, for three stand side by side.
+  "call.homework_check": ["Check", "숙제 확인"], "call.marks": ["Mark", "채점"], "call.clinic": ["Clinic", "클리닉"], "call.next_time": ["Next work", "다음 숙제"], "call.none_next": ["No next homework yet", "다음 숙제를 아직 안 냈습니다"], "call.saved": ["Saved {n} / {of}", "저장 {n} / {of}"], "room.doubt": ["{s}: in doubt", "{s} 완료 의심"], "room.doubts_n": ["Done, in doubt: {n}", "완료 의심 {n}개"], "room.doubt_long": ["{s}: called done on {d}, then {w} of {n} wrong", "{s}: {d}에 완료, 그 뒤 {n}문항 중 {w}개 틀림"], "room.clear": ["Nothing open", "열린 것 없음"],
+  "room.trays": ["Sections of {name}", "{name}의 단원"], "room.no_number": ["This section has no single items: judge it whole.", "문항 기록이 없는 단원입니다. 단원째로 판정합니다."], "room.whole": ["Whole section", "단원 전체"], "room.later": ["Further", "다음"], "room.earlier": ["Back", "앞으로"],
+  "room.palettes": ["Drawer of colours", "색 서랍"], "room.single": ["Single parts", "부품마다"], "room.day": ["By day", "낮"], "room.night": ["By night", "밤"], "room.look_today": ["The look without the room", "방이 없는 모양으로"], "room.look_room": ["Into the room with the machines", "기계가 있는 방으로"], "room.hard": ["{ink} on {on} is hard to read", "{on} 위의 {ink}, 읽기 어렵습니다"], "room.mend": ["Make it readable", "읽히게 고치기"], "room.first": ["First colours again", "처음 색으로"],
+  "palette.office": ["Office", "사무실"], "palette.orchard": ["Orchard", "과수원"], "palette.snow": ["Snow", "눈"], "palette.studio": ["Studio", "작업실"], "palette.submarine": ["Submarine", "잠수함"], "palette.vineyard": ["Vineyard", "포도밭"], "palette.clear": ["Clear", "또렷하게"], "palette.calm": ["Calm", "차분하게"],
+  "part.touch": ["What you press", "누르는 것"], "part.touchInk": ["Words on it", "그 위의 글자"], "part.printer": ["Printer", "프린터"], "part.recorder": ["Recorder", "일지 기계"], "part.board": ["Board", "판"], "part.desk": ["Machines", "기계 몸"], "part.metal": ["Metal", "쇠"], "part.ok": ["Come home", "해결된 구슬"], "part.bad": ["Open item", "열린 구슬"], "part.written": ["Not marked yet", "채점 안 된 구슬"], "part.done": ["Done", "끝난 것"], "part.again": ["Look again", "다시 볼 것"],
+  "part.wall": ["Wall", "벽"], "part.bench": ["Bench", "작업대"], "part.paper": ["Paper", "종이"], "part.ink": ["Ink", "글자"], "part.dim": ["Pale ink", "옅은 글자"], "part.plate": ["Plates", "판때기"], "part.light": ["Light", "빛"], "part.typer": ["Typewriter", "타자기"], "part.typerKey": ["Its keys", "타자기 키"], "part.slip": ["Glass and slips", "유리와 쪽지"],
+  // The lesson record on its machine.
+  "rec.reads": ["What the parent reads", "학부모가 읽는 글"], "rec.offers": ["Offered, not told", "제안, 아직 안 들어감"], "rec.asks": ["Asks you", "확인할 것"], "rec.goes_in": ["put in", "넣기"], "rec.goes_out": ["take out", "빼기"], "rec.settled_n": ["{n} to settle", "확인 {n}개"], "rec.lights": ["Today at a glance", "오늘 한눈에"],
+};

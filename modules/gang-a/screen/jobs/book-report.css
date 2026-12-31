@@ -1,0 +1,53 @@
+/* Book report: the finished book stands with its spine to him. A section without a result is a hole through the spine, a missing test a notch at
+   its edge; the paper that goes home comes out of the book. */
+.drawer.book_report { --cover: #87503a; --stamp: #b3301b; --deep: color-mix(in srgb, var(--bed) 35%, #071a1a); --shade: rgb(6 22 22 / .42); --spine: 96px; }
+@media (prefers-color-scheme: dark) { .drawer.book_report { --cover: #74452f; --stamp: #ff8a70; --deep: color-mix(in srgb, var(--bed) 40%, #020a0a); } }
+.drawer.book_report .inside { padding: 0 14px 22px 16px; } .drawer.book_report .strip:has(.calm) { height: 0; margin: 0; overflow: hidden; }
+.drawer.book_report .br { background: none; box-shadow: none; display: grid; gap: 18px; padding: 4px 0 0; color: var(--on-bed); word-break: keep-all; overflow-wrap: anywhere; }
+.drawer.book_report h3 { font: 400 1.5em/1.2 var(--sign); } .drawer.book_report small { font-size: var(--small); font-weight: 500; line-height: 1.2; }
+.drawer.book_report .state { min-height: 1.9em; padding-bottom: 8px; }
+
+/* ---- The spine ---- */
+.drawer.book_report .br-book { display: grid; }
+.drawer.book_report .br-cover { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 14px; padding: 10px 16px 12px; border-radius: 9px 9px 0 0; color: #fff6ea; background: linear-gradient(90deg, rgb(0 0 0 / .38), rgb(255 255 255 / .2) 30px, transparent 74px, rgb(0 0 0 / .22) var(--spine), transparent calc(var(--spine) + 5px)), var(--cover); box-shadow: inset 0 2px 0 rgb(255 255 255 / .3), 0 5px 10px var(--shade); }
+.drawer.book_report .br-row { position: relative; width: 100%; min-height: 66px; display: grid; grid-template-columns: var(--spine) minmax(0, 1fr) auto; align-items: stretch; text-align: left; color: var(--on-paper); }
+.drawer.book_report .br-band { position: relative; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 7px; padding: 8px 14px; background: linear-gradient(90deg, rgb(0 0 0 / .38), rgb(255 255 255 / .2) 30px, transparent 74px, rgb(0 0 0 / .3)), var(--cover); border-bottom: 4px solid color-mix(in srgb, var(--cover) 62%, #000); box-shadow: inset 0 2px 0 rgb(255 255 255 / .2); }
+.drawer.book_report .br-band > i { width: 11px; height: 11px; border-radius: 50%; background: color-mix(in srgb, var(--cover) 55%, #ffe6c2); box-shadow: 0 1px 1px rgb(0 0 0 / .5); }
+.drawer.book_report .br-band > i.through { width: 27px; height: 27px; background: var(--deep); box-shadow: inset 0 5px 6px #000, 0 1.5px 0 rgb(255 255 255 / .4); }
+.drawer.book_report .br-band em { position: absolute; right: -1px; top: 6px; bottom: 8px; display: flex; flex-direction: column; justify-content: space-evenly; } .drawer.book_report .br-band em i { width: 11px; height: 13px; border-radius: 9px 0 0 9px; background: var(--deep); }
+.drawer.book_report .br-words { min-width: 0; padding: 8px 12px 9px 16px; display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 5px 12px; line-height: 1.25; background: color-mix(in srgb, var(--paper) 84%, var(--bed)); border-bottom: 1.5px solid color-mix(in srgb, var(--on-paper) 26%, transparent); grid-column: 2 / -1; }
+.drawer.book_report .br-words > b { flex: 1 0 100%; font-size: 1.08em; } .drawer.book_report .br-row.open .br-words { background: var(--paper); }
+.drawer.book_report button.br-row .br-words { padding-right: 58px; }
+.drawer.book_report .br-holes { display: flex; flex-wrap: wrap; gap: 6px; }
+.drawer.book_report .br-hole { display: inline-flex; align-items: baseline; gap: 7px; padding: 4px 12px 5px; border-radius: 15px; background: var(--deep); color: #f3f8f7; font-weight: 700; box-shadow: inset 0 4px 5px rgb(0 0 0 / .75), 0 1.5px 0 rgb(255 255 255 / .55); } .drawer.book_report .br-hole small { opacity: .85; } @media (prefers-color-scheme: dark) { .drawer.book_report .br-hole { box-shadow: inset 0 4px 5px rgb(0 0 0 / .75), 0 1.5px 0 rgb(255 255 255 / .16); } }
+.drawer.book_report .br-hole.in { background: none; color: inherit; box-shadow: inset 0 0 0 2px color-mix(in srgb, currentColor 45%, transparent); } .drawer.book_report .br svg { width: 1.1em; height: 1.1em; stroke-width: 3; align-self: center; }
+.drawer.book_report .br-knob { position: absolute; right: 14px; top: calc(50% - 17px); width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: var(--button); color: var(--on-button); box-shadow: 0 3px 0 color-mix(in srgb, var(--button) 60%, #3a2200); }
+.drawer.book_report .whole { min-height: 38px; } .drawer.book_report .whole .br-words { padding-block: 4px; justify-content: flex-start; background: color-mix(in srgb, var(--paper) 66%, var(--bed)); } .drawer.book_report .whole .br-band { flex-flow: column nowrap; align-items: stretch; justify-content: space-evenly; gap: 0; padding: 0; } .drawer.book_report .whole u { height: 2px; background: color-mix(in srgb, var(--cover) 55%, #000); } .drawer.book_report .whole u:first-child { visibility: hidden; }
+/* A unit that lacks a test and no section takes one line, as those that have everything: the holes are what he decides on. */
+.drawer.book_report .slim { min-height: 38px; } .drawer.book_report button.slim { min-height: 48px; } .drawer.book_report .slim .br-band { padding-block: 3px; border-bottom-width: 2px; } .drawer.book_report .slim .br-words { padding-block: 4px; } .drawer.book_report .slim .br-words > b { flex: 0 1 auto; font-size: 1em; font-weight: 500; }
+.drawer.book_report .br-back .br-band { border-radius: 0 0 0 9px; border-bottom-width: 7px; } .drawer.book_report .br-back .br-words { border-radius: 0 0 5px 0; border-bottom: 0; } .drawer.book_report .br-back .br-words > b { flex: 0 1 auto; }
+.drawer.book_report .br-give { grid-column: 1 / -1; flex: 1 0 100%; } .drawer.book_report .br-own { width: 100%; min-height: 56px; display: flex; align-items: center; justify-content: center; gap: 12px; font-weight: 700; font-size: 1.1em; border-top: 3px dashed color-mix(in srgb, var(--on-paper) 38%, transparent); color: inherit; } .drawer.book_report .br-own svg { width: 1.3em; height: 1.3em; stroke-width: 2.6; } .drawer.book_report .br-own[aria-disabled] { opacity: .6; }
+.drawer.book_report .br-quiet { justify-self: start; min-height: 48px; padding: 0 6px; font-weight: 700; text-decoration: underline; text-underline-offset: 5px; }
+.drawer.book_report .br-note { padding: 10px 4px 0; } .drawer.book_report .br-cert { margin-top: 12px; padding: 10px 14px 12px; display: grid; gap: 2px; border-left: 7px solid var(--cover); background: color-mix(in srgb, var(--paper) 84%, var(--bed)); color: var(--on-paper); }
+.drawer.book_report .br-ends { padding: 12px 16px; border-radius: 4px; font-weight: 700; background: var(--paper); color: var(--on-paper); border-top: 7px solid var(--red); }
+
+/* ---- The paper ---- */
+.drawer.book_report .br-paper { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 18px; padding: 16px 18px 18px; background: var(--paper); color: var(--on-paper); border-radius: 2px; box-shadow: 0 6px 14px var(--shade); }
+.drawer.book_report .br-to { flex: 1 1 270px; min-width: 0; display: grid; gap: 4px; line-height: 1.35; } .drawer.book_report .br-file { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: max(var(--small), .92em); opacity: .86; }
+.drawer.book_report .br-state { display: grid; justify-items: center; gap: 7px; } .drawer.book_report .br-state b { font: 400 1.4em/1.2 var(--sign); }
+/* Red ink is what the store has. */
+.drawer.book_report .br-seal { color: var(--stamp); border: 4px solid var(--stamp); border-radius: 8px; padding: 6px 14px; transform: rotate(-3deg); }
+[data-motion="full"] .drawer.book_report .br-seal { animation: br-seal .22s ease-out; } @keyframes br-seal { from { opacity: 0; transform: rotate(-3deg) scale(1.12); } }
+[data-motion="full"] .drawer.book_report .br:is(.ready, .done) .br-paper { animation: br-out .32s cubic-bezier(.2, .9, .3, 1); } @keyframes br-out { from { transform: translateY(70%); clip-path: inset(0 0 60% 0); } to { transform: none; clip-path: inset(-20px); } }
+
+/* ---- The foot: until the paper may go to Drive, the rail to Drive is not there, and one key is the next. ---- */
+.drawer.book_report:has(.br:is(.use, .count, .holes, .done)) .foot .course { display: none; }
+/* The rail leads to Drive; what the store alone keeps does not run on it. All keys lie in one row, the one of the frame last. */
+.drawer.book_report .foot.s-kept .course { display: none; }
+.drawer.book_report .foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 10px; } .drawer.book_report .foot > * { flex: 1 0 100%; min-width: 0; } .drawer.book_report .foot > .course { flex-basis: calc(100% - 26px); } .drawer.book_report .foot > .foot-keys { flex: 0 1 auto; order: 3; } .drawer.book_report .foot > .br-keys { order: 2; } .drawer.book_report .foot-keys:has(.of-stand) { gap: 10px; }
+.drawer.book_report:has(.br.after) .foot-keys:not(.br-keys) .of-main .yellow:not([aria-disabled]) { color: var(--on-machine); } .drawer.book_report:has(.br.after) .foot-keys:not(.br-keys) .of-main .yellow:not([aria-disabled]) .face { background: transparent; border: 2px solid color-mix(in srgb, var(--on-machine) 70%, transparent); box-shadow: none; }
+@media (max-width: 699px) {
+  .drawer.book_report { --spine: 58px; } .drawer.book_report .inside { padding: 0 8px 18px 10px; } .drawer.book_report .br { gap: 13px; } .drawer.book_report .br-band { padding: 6px 12px 6px 6px; gap: 5px; } .drawer.book_report .br-words { padding: 7px 10px 8px 12px; }
+  .drawer.book_report .br-band > i.through { width: 22px; height: 22px; } .drawer.book_report .br-band > i { width: 9px; height: 9px; } .drawer.book_report .br-cover { padding: 8px 12px 10px; } .drawer.book_report .br-paper { padding: 12px 14px 14px; }
+  .drawer.book_report .foot > .foot-keys { flex: 1 0 100%; margin-bottom: 8px; } .drawer.book_report .foot { padding-bottom: 6px; } .drawer.book_report .br-state { display: flex; align-items: center; gap: 14px; } .drawer.book_report .state { min-height: 1.6em; padding-bottom: 4px; } .drawer.book_report .state b { font-size: 1.15em; word-break: keep-all; } .drawer.book_report .course { height: 40px; margin-top: -6px; } .drawer.book_report .course.fell { margin-bottom: 16px; }
+}

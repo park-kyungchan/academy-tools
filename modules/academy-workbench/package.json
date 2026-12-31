@@ -1,0 +1,27 @@
+{
+  "name": "academy-workbench-handoff",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Academy consumer module: tools, synthetic runtime and pinned agent-platform contracts",
+  "type": "module",
+  "scripts": {
+    "check": "bun run check:student-viewer",
+    "test": "bun run test:student-viewer",
+    "test:offline-adapter": "cd app/offline-import-adapter && node --test tests/*.test.ts",
+    "test:student-viewer": "node --test app/student-audit-viewer/tests/*.test.ts",
+    "check:student-viewer": "node node_modules/typescript/bin/tsc -p app/student-audit-viewer/tsconfig.json",
+    "check:edu-ops": "bun run --cwd tools/edu-ops check",
+    "test:edu-ops": "bun run --cwd tools/edu-ops test",
+    "check:edu-ops-pdf": "bun run --cwd tools/edu-ops-pdf check",
+    "test:edu-ops-pdf": "bun run --cwd tools/edu-ops-pdf test"
+  },
+  "engines": {
+    "bun": ">=1.3.14",
+    "node": ">=24.0.0"
+  },
+  "devDependencies": {
+    "bun-types": "1.4.3",
+    "typescript": "7.0.2"
+  },
+  "packageManager": "bun@1.4.3"
+}

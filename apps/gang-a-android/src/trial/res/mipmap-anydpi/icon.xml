@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The trial app: the ground is the red of the pen, and in the hollow of ㄱ stands ㅅ, the first letter of 시험, "test". -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/pen" />
+    <foreground android:drawable="@drawable/icon_sheet" />
+    <monochrome android:drawable="@drawable/icon_mono" />
+</adaptive-icon>
