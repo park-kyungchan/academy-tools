@@ -223,7 +223,7 @@ describe('send_attempts_r4_a_doubtful_read_settles_nothing', () => {
   });
 
   test('exam save: a paper with its name and no items is an empty shell; reconcile says so, writes nothing, and a second save is refused', async () => {
-    const shellNo = '6869192';
+    const shellNo = '6000001';
     const p = await lost('exam save');
     // The invented server reserves one fixed number; the record of the lost save gets the number of the case.
     writeFileSync(ledgerPathOf(p.dir), records(p.dir).map((r) => JSON.stringify(r.testno ? { ...r, testno: shellNo } : r) + '\n').join(''));
