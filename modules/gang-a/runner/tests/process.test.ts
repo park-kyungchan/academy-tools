@@ -14,6 +14,7 @@ import { Rig } from "../../contract/tests/rig.ts";
 import { rmSync } from "node:fs";
 import { runnerAnswers } from "../ask.ts";
 import { Journal } from "../journal.ts";
+import { OntStore } from "../store.ts";
 import { of } from "./presses.ts";
 
 const engines: string[] = [], started: Bun.Subprocess[] = [];
@@ -96,4 +97,24 @@ it("P4 without the store's engine it waits, and goes on when it is back", async 
   await h.until(() => h.effect().state === "confirmed");
   expect(h.done()).toBe(1);
   p.kill("SIGTERM"); await p.exited;
+});
+
+it("R99 (f) academy_runner may use ont read for gets, functions, and absent objects", () => {
+  const engine = new ScratchEngine(V7_PATH), calls = join(scratch("ont-read-calls"), "calls"), ont = join(scratch("ont-read-bin"), "ont");
+  engines.push(engine.dir);
+  seed(engine);
+  writeFileSync(ont, `#!/bin/sh\nfor a in "$@"; do last="$a"; done\necho "$last" >> ${calls}\nexec ${Bun.which("ont")} "$@"\n`);
+  chmodSync(ont, 0o700);
+  const store = new OntStore({ ont, dir: engine.dir });
+  const answers = store.read([
+    { op: "get", type: "student", key: PUPILS.vega.key },
+    { op: "fn", name: "sql_enrollments", parameters: { student: PUPILS.vega.key } },
+    { op: "get", type: "sitting", key: "lms:absent" },
+  ]);
+  expect(answers).toHaveLength(3);
+  expect(answers[0]).toMatchObject({ ok: true, value: { key: PUPILS.vega.key } });
+  expect(answers[1]).toMatchObject({ ok: true, value: expect.any(Array) });
+  expect(answers[2]).toEqual({ ok: true, value: null });
+  expect(answers.map((a) => a.ok && a.value).slice(0, 2)).toEqual([new OntStore({ ont: Bun.which("ont")!, dir: engine.dir }).get("student", PUPILS.vega.key), new OntStore({ ont: Bun.which("ont")!, dir: engine.dir }).fn("sql_enrollments", { student: PUPILS.vega.key })]);
+  expect(readFileSync(calls, "utf8").trim().split("\n")).toEqual(["read"]);
 });

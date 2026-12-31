@@ -1,16 +1,19 @@
 /** Results of the LMS over page, service and runner together (contract R57, Q86 of jobs.md). */
 import { afterAll, afterEach, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { answer, modes } from "../../contract/fake/edu-ops.ts";
 import { BOOKS, PUPILS, TODAY, UNITS } from "../../contract/invented/class.ts";
 import { scratch, sweep } from "../../contract/job/scratch.ts";
 import { recordKey, sectionStateKey, storeRef } from "../../contract/keys.ts";
+import { memoryStore } from "../../contract/schema/try/rules.ts";
 import type { Edition, Unit } from "../../contract/store/books.ts";
-import type { ItemRow, TestRow } from "../../contract/store/from-results.ts";
+import { fromResults, type ItemRow, type TestRow } from "../../contract/store/from-results.ts";
+import type { Batch } from "../../contract/store/memory.ts";
 import { digestOf } from "../files.ts";
 import { RANK, Turns } from "../resources.ts";
 import { Results } from "../results.ts";
+import { OntStore, type StoreRead, type StoreReadAnswer } from "../store.ts";
 import { Both } from "./both.ts";
 import { row } from "./presses.ts";
 
@@ -334,6 +337,7 @@ test("R94 a fresh read waits for a running non-fresh read and runs fresh after i
       get: (t) => (t === "student" ? { key: vega.key, revision: "1/1", props: { student_id: vega.lms } } : null),
       fn: () => [],
       batch: () => ({ ok: true, again: true, edits: [] }),
+      read: (reads) => reads.map((x) => ({ ok: true, value: x.op === "get" ? (x.type === "student" ? { key: vega.key, revision: "1/1", props: { student_id: vega.lms } } : null) : [] })),
     },
     now: () => Date.parse("2027-01-11T08:00:00Z"),
     log: () => {},
@@ -455,6 +459,7 @@ test("R57 an outside sitting without a result stays open without moving since ba
       get: (t) => (t === "student" ? { key: vega.key, revision: "1/1", props: { student_id: vega.lms } } : null),
       fn: () => [],
       batch: () => ({ ok: true, again: true, edits: [] }),
+      read: (reads) => reads.map((x) => ({ ok: true, value: x.op === "get" ? (x.type === "student" ? { key: vega.key, revision: "1/1", props: { student_id: vega.lms } } : null) : [] })),
     },
     now: () => Date.parse("2027-01-11T08:00:00Z"),
     log: () => {},
@@ -488,4 +493,156 @@ test("R57 an answer without outside is read as before", async () => {
   await reads(b, vega.key); await until(b, vega.key);
   expect(b.store.m.get("sitting", "lms:930000000083")?.props).toMatchObject({ date_state: "known", taken_on: TODAY });
   expect((await line(b, vega.key))?.part).toBeUndefined();
+});
+
+const NOW_ISO = "2027-01-11T08:00:00Z";
+function seededForty() {
+  const m = memoryStore();
+  const tests: TestRow[] = Array.from({ length: 40 }, (_, i) => {
+    const testing_no = String(930000001000 + i), paper_no = String(940000001000 + i);
+    const wrong = [1, 2, 3].map((o) => item(o, "X")).map((x, k) => ({ ...x, lectureKey: `9100${String(i).padStart(2, "0")}000${k + 1}` }));
+    return five({ testing_no, paper_no, taken_date: "2027-01-06", item_count: 4, correct_count: 1, wrong_ordinals: "1,2,3", items: [...wrong, item(4, "O")] });
+  });
+  for (let i = 0; i < 8; i++) {
+    const a = m.batch({
+      request_id: `r99-paper-${i}`,
+      actions: [{ request_id: "1", action_type: "register_paper", parameters: { this: storeRef("paper", `c-r99-${i}`), title: `Paper ${i}`, student: storeRef("student", vega.key), section: storeRef("book_unit", "ZZ01|11"), level: "basic", lms_paper_no: String(940000001000 + i), made_on: "2027-01-06", teacher: storeRef("teacher", "t-1"), device: "terminal", tapped_at: "2027-01-06T00:00:00Z" } }],
+    }, NOW_ISO);
+    expect(a.ok).toBe(true);
+  }
+  for (const b of fromResults({ student: vega.key, now: NOW_ISO, day: TODAY, tests: tests.slice(0, 16), editions: [], daysWithoutGap: true }, { find: (t, k) => m.get(t, k), ask: (fn, args) => m.fn(fn, args) }).batches) {
+    const a = m.batch(b, NOW_ISO);
+    expect(a.ok).toBe(true);
+  }
+  return { m, tests };
+}
+const readOnce = (store: ConstructorParameters<typeof Results>[0]["store"], tests: readonly TestRow[], outside: readonly TestRow[] = []) => new Results({
+  store, now: () => Date.parse(NOW_ISO), log: () => {}, file: join(scratch("r99-res"), "read.json"), quiet: () => Promise.resolve(),
+  ask: async (c) => (c.op === "read.student" ? { is: "ok", data: { student: { studentName: vega.name }, courses: [] } } : { is: "ok", data: { results: tests, outside } }),
+}).read({ student: vega.key, books: [] });
+const counted = (m: ReturnType<typeof memoryStore>, list: boolean) => {
+  let processes = 0;
+  const batches: string[] = [], singles: string[] = [];
+  const one = (r: StoreRead): StoreReadAnswer => {
+    try { return { ok: true, value: r.op === "get" ? m.get(r.type, r.key) : m.fn(r.name, r.parameters) }; }
+    catch (e) { return { ok: false, error: e instanceof Error ? e : new Error(String(e)) }; }
+  };
+  return {
+    get processes() { return processes; },
+    batches,
+    singles,
+    store: {
+      get: (t: string, k: string) => { processes++; singles.push(t); return m.get(t, k); },
+      fn: (n: string, a: Record<string, unknown>) => { processes++; singles.push(n); return m.fn(n, a); },
+      batch: (b: Batch) => { processes++; batches.push(JSON.stringify(b)); return m.batch(b, NOW_ISO); },
+      read: (reads: readonly StoreRead[]): StoreReadAnswer[] => {
+        // Without a list nothing is fetched beforehand: then each question goes singly, as before.
+        if (!list) return [];
+        processes += Math.ceil(reads.length / 32);
+        return reads.map(one);
+      },
+    },
+  };
+};
+function fakeOnt(mode: "refused" | "killed" | "partial" | "one_error", m: ReturnType<typeof memoryStore>): string {
+  const dir = scratch("r99-ont"), script = join(dir, "ont.ts"), bin = join(dir, "ont");
+  const snap = JSON.stringify({
+    student: m.get("student", vega.key),
+    enrollments: m.fn("sql_enrollments", { student: vega.key }),
+  });
+  writeFileSync(script, [
+    `const cmd = process.argv[4], req = JSON.parse(await new Response(Bun.stdin.stream()).text());`,
+    `const snap = ${snap};`,
+    `const wrap = (o) => o ? [{ head: o.revision, observations: [{ revision: o.revision, fields: Object.fromEntries(Object.entries(o.props).map(([k, value]) => [k, { kind: "value", value }])) }] }] : [];`,
+    `if (cmd === "get") { console.log(JSON.stringify({ status: "ok", result: { objects: req.id.object_type === "student" ? wrap(snap.student) : [] } })); }`,
+    `else if (cmd === "fn") { const n = process.argv[5]; console.log(JSON.stringify(n === "sql_enrollments" ? { answer: snap.enrollments } : n === "sql_board" || n === "sql_sittings_by_number" || n === "sql_answers_of_sitting" || n === "sql_book" ? { answer: [] } : { status: "refused", code: "unknown_function" })); }`,
+    `else if (cmd === "read") {`,
+    `  const mode = ${JSON.stringify(mode)};`,
+    `  if (mode === "refused") { console.log(JSON.stringify({ status: "refused", code: "invalid_request" })); process.exit(2); }`,
+    `  if (mode === "killed") process.kill(process.pid, "SIGKILL");`,
+    `  const answers = req.reads.map((r, i) => {`,
+    `    if (mode === "partial" && i > 0) return { exit: 2, answer: { status: "refused", code: "read_list_timeout" } };`,
+    `    if (mode === "one_error" && i === 1) return { exit: 2, answer: { status: "refused", code: "no_such" } };`,
+    `    if (r.op === "get") return { exit: 0, answer: { status: "ok", result: { objects: r.request.id.object_type === "student" ? wrap(snap.student) : [] } } };`,
+    `    return { exit: 0, answer: { answer: r.name === "sql_enrollments" ? snap.enrollments : [] } };`,
+    `  });`,
+    `  console.log(JSON.stringify({ status: "ok", answers }));`,
+    `}`,
+  ].join("\n"));
+  writeFileSync(bin, `#!/bin/sh\nexec ${process.execPath} ${script} "$@"\n`);
+  chmodSync(bin, 0o700);
+  return bin;
+}
+
+test("R99 (a) (b) 40 tests and one from outside the days asked for give byte-for-byte identical batches with at most a quarter of the questions as processes, and none asked singly in a step", async () => {
+  const { m, tests } = seededForty(), plain = counted(m.copy(), false), listed = counted(m.copy(), true);
+  const outside = [five({ testing_no: "930000001900", paper_no: "940000001900", taken_date: "2026-09-15" })];
+  const a = await readOnce(plain.store, tests, outside), b = await readOnce(listed.store, tests, outside);
+  expect(listed.batches).toEqual(plain.batches);
+  expect(listed.batches.filter((x) => x.includes('"lms:930000001900"')).length).toBeGreaterThan(0);
+  expect(b).toEqual(a);
+  // The batches stay as many as they were: only the questions go in lists.
+  expect((listed.processes - listed.batches.length) * 4).toBeLessThanOrEqual(plain.processes - plain.batches.length);
+  expect(listed.singles).toEqual(["student", "sql_enrollments"]);
+});
+
+test("R99 (b) with books and sections, one book new to the store and one section never worked, the batches are the same byte for byte", async () => {
+  const papers: Record<string, string> = { "ZZ01|11|1": "940000000011", "ZZ01|12|1": "940000000012", "ZZ01|12|2": "940000000013" };
+  const own: Edition = { ...ORRERY, units: ORRERY.units.map((u): Unit => ({ ...u, ...(papers[u.key] ? { paper: papers[u.key]! } : {}) })) };
+  const fresh: Edition = { ...own, code: "ZZ03", courseKey: "900000001003", label: "Sextant 1-1", name: "Sextant 1-1", units: own.units.map(({ paper, ...u }): Unit => ({ ...u, key: u.key.replace("ZZ01", "ZZ03"), parent: u.parent.replace("ZZ01", "ZZ03"), ...(paper ? { paper: paper.replace("9400000000", "9400000030") } : {}) })) };
+  // Six rows of a list are two steps; the last one has no result yet.
+  const sections = [["2001", "940000000011"], ["2002", "940000000012"], ["2003", "940000000013"], ["2004", "940000003011"], ["2005", "940000003012"], ["2006", "940000003013"]].map(([n, paperNo], i) => ({
+    testingNo: `93000000${n}`, paperNo, sourceTitle: `Step ${i + 1}`, ...(i === 5 ? { score: null, correctCount: null, itemCount: null, items: [] } : { score: 50, correctCount: 1, itemCount: 2, wrongOrdinals: [1], items: [item(1, "X"), item(2, "O")] }),
+  }));
+  const run = async (list: boolean) => {
+    const c = counted(memoryStore(), list), results = new Results({
+      store: c.store, now: () => Date.parse(NOW_ISO), log: () => {}, file: join(scratch("r99-books"), "read.json"), quiet: () => Promise.resolve(),
+      books: { ofCourse: (x) => [own, fresh].find((e) => e.courseKey === x.courseKey) ?? null, ofPaper: () => null },
+      ask: async (x) => ({ is: "ok", data: x.op === "read.student" ? { student: { studentName: vega.name }, courses: [own, fresh].map((e) => ({ course_key: e.courseKey, course_name: e.name })) }
+        : x.op === "read.tests" ? { results: [five({ testing_no: "930000002000", paper_no: "940000002000" })] }
+        : { sections: x.input["course"] === own.courseKey ? sections : [], sectionsTotal: x.input["course"] === own.courseKey ? sections.length : 0 } }),
+    });
+    const ask = { student: vega.key, books: [{ course: own.courseKey, book: "900000002009" }, { course: fresh.courseKey, book: "900000002003" }] };
+    return { c, first: await results.read(ask), second: await results.read(ask) };
+  };
+  const plain = await run(false), listed = await run(true);
+  expect(listed.c.batches).toEqual(plain.c.batches);
+  expect([listed.first, listed.second]).toEqual([plain.first, plain.second]);
+  expect([listed.first.code, listed.first.tests, listed.second.kept]).toEqual([undefined, 6, 0]);
+  const kinds = new Set(listed.c.batches.flatMap((x) => (JSON.parse(x) as Batch).actions.map((a) => a.action_type)));
+  for (const k of ["record_edition", "record_unit", "note_book_no", "open_section", "read_sitting", "read_answer"]) expect(kinds).toContain(k);
+  expect((listed.c.processes - listed.c.batches.length) * 2).toBeLessThan(plain.c.processes - plain.c.batches.length);
+});
+
+test("R99 (c) a sitting changed between the list and the batch is refused once, read anew, and never overwritten", async () => {
+  const m = memoryStore(), testRow = five({ testing_no: "930000002001", paper_no: "940000002001", items: [item(1, "X"), item(2, "O")], item_count: 2, correct_count: 1, wrong_ordinals: "1" });
+  let mutated = false, refused = 0;
+  const wrap = counted(m, true), read = wrap.store.read;
+  wrap.store.read = (reads) => {
+    const ans = read(reads);
+    if (!mutated && reads.some((r) => r.op === "get" && r.type === "sitting" && r.key === "lms:930000002001")) {
+      mutated = true;
+      m.batch({ request_id: "other-writer", actions: [{ request_id: "1", action_type: "record_sitting", parameters: { this: storeRef("sitting", "lms:930000002001"), student: storeRef("student", vega.key), label: "Other", kind: "daily_test", source: "lms", date_state: "known", taken_on: TODAY, read_at: NOW_ISO, try_state: "unknown", items_total: 2, items_wrong: 0, grading: "graded", lms_paper_no: "940000002001" } }] }, NOW_ISO);
+    }
+    return ans;
+  };
+  const batch = wrap.store.batch;
+  wrap.store.batch = (b) => { const a = batch(b); if (!a.ok) refused++; return a; };
+  const res = await readOnce(wrap.store, [testRow]);
+  expect([res.code, refused, m.get("sitting", "lms:930000002001")?.props["items_wrong"], res.differs]).toEqual([undefined, 1, 0, [{ sitting: "lms:930000002001", numbers: [1] }]]);
+});
+
+test("R99 (d) (e) refused, killed and partial lists match single reads, and one failing read does not fail the others", async () => {
+  const t = five({ testing_no: "930000002002", paper_no: "", items: [item(1, "X"), item(2, "O")], item_count: 2, correct_count: 1, wrong_ordinals: "1" });
+  const baseline = await readOnce(counted(memoryStore(), false).store, [t]);
+  for (const mode of ["refused", "killed", "partial"] as const) {
+    const ont = new OntStore({ ont: fakeOnt(mode, memoryStore()), dir: scratch("r99-dir") });
+    const res = await readOnce({ get: (type, key) => ont.get(type, key), fn: (name, args) => ont.fn(name, args), read: (reads) => ont.read(reads), batch: () => ({ ok: true, again: false, edits: [] }) }, [t]);
+    expect({ mode, code: res.code, differs: res.differs, kept: res.kept, tests: res.tests }).toEqual({ mode, code: baseline.code, differs: baseline.differs, kept: baseline.kept, tests: baseline.tests });
+  }
+  const ont = new OntStore({ ont: fakeOnt("one_error", memoryStore()), dir: scratch("r99-dir") });
+  const ans = ont.read([{ op: "get", type: "student", key: vega.key }, { op: "fn", name: "no_such_fn", parameters: {} }, { op: "get", type: "sitting", key: "lms:missing" }]);
+  expect(ans[0]).toMatchObject({ ok: true, value: { key: vega.key } });
+  expect(ans[1]).toMatchObject({ ok: false, error: expect.any(Error) });
+  expect(ans[2]).toEqual({ ok: true, value: null });
 });

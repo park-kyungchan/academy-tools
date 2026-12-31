@@ -102,6 +102,10 @@ export class Both {
     const m = (): ReturnType<typeof memoryStore> => { if (this.store.now === "gone") throw new StoreAway("store_not_found"); return this.store.m; };
     return {
       batch: (b) => { m(); return this.store.write(b, this.utc); }, get: (t, k) => m().get(t, k), fn: (n, a) => m().fn(n, a) as unknown, corrected: (d) => m().corrected(d),
+      read: (reads) => reads.map((r) => {
+        try { return { ok: true, value: r.op === "get" ? m().get(r.type, r.key) : m().fn(r.name, r.parameters) as unknown }; }
+        catch (e) { return { ok: false, error: e instanceof Error ? e : new Error(String(e)) }; }
+      }),
       knows: (tap) => { const a = m().batch({ request_id: tap, actions: [{ request_id: "1", action_type: "no such action", parameters: {} }] }, "2027-01-01T00:00:00Z"); return !a.ok && a.code === "request_id_reused"; },
       any: (t) => m().keys(t).length > 0,
     };

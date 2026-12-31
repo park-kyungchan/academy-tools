@@ -16,7 +16,7 @@ import { Turns } from "../resources.ts";
 import { BEAT_MS, Runner } from "../runner.ts";
 import { Says } from "../says.ts";
 import type { RunnerSettings } from "../settings.ts";
-import { StoreAway, type RunnerStore } from "../store.ts";
+import { StoreAway, type RunnerStore, type StoreRead, type StoreReadAnswer } from "../store.ts";
 
 setDefaultTimeout(30_000);
 
@@ -47,6 +47,12 @@ class Stub implements RunnerStore {
   get(type: string, key: string): StoredObject | null {
     if (this.away) throw new StoreAway("store_failure");
     return this.o.get(`${type}:${key}`) ?? null;
+  }
+  read(reads: readonly StoreRead[]): StoreReadAnswer[] {
+    return reads.map((r) => {
+      try { return { ok: true, value: r.op === "get" ? this.get(r.type, r.key) : this.fn(r.name) }; }
+      catch (e) { return { ok: false, error: e instanceof Error ? e : new Error(String(e)) }; }
+    });
   }
   corrected(): boolean { return false; }
   knows(): boolean { return true; }

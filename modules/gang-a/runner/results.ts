@@ -4,15 +4,17 @@
  */
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { z } from "zod";
+import { canonical } from "../contract/canonical.ts";
 import type { Call } from "../contract/job/kind.ts";
+import { sectionStateKey, studentBookKey } from "../contract/keys.ts";
 import type { Outcome } from "../contract/ops/table.ts";
 import { addDays } from "../contract/rules.ts";
-import { Books, type Course, type Edition } from "../contract/store/books.ts";
-import { asTest, fromResults, type FromResults, type Known, type SectionRow, type TestRow } from "../contract/store/from-results.ts";
-import { dayIn } from "../contract/store/making.ts";
+import { bookKey, Books, type Course, type Edition } from "../contract/store/books.ts";
+import { asTest, fromResults, placeOf, testLabel, type FromResults, type Known, type SectionRow, type TestRow } from "../contract/store/from-results.ts";
+import { dayIn, keyOf } from "../contract/store/making.ts";
 import type { Batch, StoredObject } from "../contract/store/memory.ts";
 import type { Log } from "./log.ts";
-import type { RunnerStore } from "./store.ts";
+import type { RunnerStore, StoreRead, StoreReadAnswer } from "./store.ts";
 
 /** `code`: why it is not the whole. `differs`: tests whose marks there are not ours; the store keeps its own. */
 /** `kept`: how many batches of this reading the store did not have yet. `tests`: how many different sittings they read, answered or completed. */
@@ -25,7 +27,7 @@ export interface ResultsAsk { student: string; /** His books there, by course an
 interface Read { since: string; gapless: boolean; last: string }
 
 export interface ResultsParts {
-  store: Pick<RunnerStore, "get" | "fn" | "batch">; now: () => number; log: Log; /** Its own small file. */ file: string;
+  store: Pick<RunnerStore, "get" | "fn" | "batch" | "read">; now: () => number; log: Log; /** Its own small file. */ file: string;
   /** Resolves when nothing that he pressed for can go out now. */ quiet: () => Promise<void>;
   ask: (c: Call) => Promise<Outcome>;
   /** Tests only: the books are those of the public structure files. */ books?: Pick<Books, "ofCourse" | "ofPaper">;
@@ -47,6 +49,8 @@ const STEP = 4;
 const STANDS: ReadonlySet<string> = new Set(["book", "book_edition", "item", "item_type"]);
 /** The key of a unit begins with its edition (contract R9). */
 const editionOf = (unit: string): string => unit.split("|", 1)[0]!;
+const getKey = (type: string, key: string): string => `get\0${type}\0${key}`;
+const fnKey = (name: string, parameters: Record<string, unknown>): string => `fn\0${name}\0${canonical(parameters)}`;
 
 class Stopped extends Error { constructor(readonly code: string) { super(code); } }
 interface Put { n: number; sittings: Set<string> }
@@ -54,6 +58,8 @@ interface Put { n: number; sittings: Set<string> }
 export class Results {
   #books: Pick<Books, "ofCourse" | "ofPaper"> | null = null;
   readonly #there = new Map<string, StoredObject>();
+  /** Prefetched reads for this one try of this one step; never outlives the batch made from it. */
+  readonly #step = new Map<string, StoreReadAnswer>();
   readonly #of = new Map<string, { fresh: boolean; done: Promise<ResultsAnswer> }>();
   constructor(readonly p: ResultsParts) {}
 
@@ -99,7 +105,8 @@ export class Results {
       let last = was?.last ?? "";
       // The books alone first. What is kept of one step the next one finds in the store, so the steps say what one reading of all would.
       for (let i = -STEP; i < all.length; i += STEP) {
-        const r = await this.#keep(() => fromResults({ ...reading, tests: i < 0 ? [] : all.slice(i, i + STEP) }, this.#known), put);
+        const tests = i < 0 ? [] : all.slice(i, i + STEP);
+        const r = await this.#keep(() => fromResults({ ...reading, tests }, this.#known), put, () => this.#prepare(reading, tests));
         differs.push(...r.differs); left.push(...r.left);
         for (const b of r.batches) for (const a of b.actions) if (a.action_type === "read_sitting") last = (a.parameters["this"] as { native_key: string }).native_key;
       }
@@ -128,12 +135,19 @@ export class Results {
     return { data: r.data, copy: o.copy === true };
   }
   /** Batch by batch, each whole; broken off between two of them, the next reading does the rest. A dump that came back meanwhile is met once. */
-  async #keep(make: () => FromResults, put: Put): Promise<FromResults> {
+  async #keep(make: () => FromResults, put: Put, prepare?: () => void): Promise<FromResults> {
     for (let again = false; ; again = true) {
       await this.p.quiet();
-      const r = make(), no = await this.#put(r.batches, put);
+      this.#step.clear();
+      let had = false, r: FromResults;
+      try {
+        prepare?.();
+        had = this.#step.size > 0;
+        r = make();
+      } finally { this.#step.clear(); }
+      const no = await this.#put(r.batches, put);
       if (no === null) return r;
-      if (again || this.#there.size + this.#units.size === 0) throw new Stopped(no);
+      if (again || (!had && this.#there.size + this.#units.size === 0)) throw new Stopped(no);
       this.#there.clear(); this.#units.clear();
     }
   }
@@ -157,21 +171,89 @@ export class Results {
   }
   readonly #known: Known = {
     find: (type, key) => {
+      // A sitting without a paper names none, and the empty key is nobody's.
+      if (key === "") return null;
       if (type === "book_unit") return this.#unitsOf(editionOf(key)).has(key) ? { key, revision: "", props: {} } : null;
       const id = `${type}:${key}`, had = this.#there.get(id);
       if (had) return had;
-      const o = this.p.store.get(type, key);
+      const o = this.#fromStep(getKey(type, key), () => this.p.store.get(type, key));
       if (o && STANDS.has(type)) this.#there.set(id, o);
       return o;
     },
-    ask: (fn, args) => this.p.store.fn(fn, args),
+    ask: (fn, args) => this.#fromStep(fnKey(fn, args), () => this.p.store.fn(fn, args)),
   };
   /** A book has hundreds of units, and each question to the engine is a process: so they are asked for in one. */
   readonly #units = new Map<string, ReadonlySet<string>>();
   #unitsOf(edition: string): ReadonlySet<string> {
     let had = this.#units.get(edition);
-    if (!had) this.#units.set(edition, had = new Set((this.p.store.fn("sql_book", { edition }) as { key: string }[]).map((u) => u.key)));
+    if (!had) this.#units.set(edition, had = new Set((this.#fromStep(fnKey("sql_book", { edition }), () => this.p.store.fn("sql_book", { edition })) as { key: string }[]).map((u) => u.key)));
     return had;
+  }
+  #fromStep<T>(key: string, fallback: () => T): T {
+    const cached = this.#step.get(key);
+    if (!cached) return fallback();
+    if (!cached.ok) throw cached.error;
+    return cached.value as T;
+  }
+  #fetch(reads: readonly StoreRead[]): void {
+    const wanted: StoreRead[] = [], keys: string[] = [], seen = new Set<string>();
+    for (const r of reads) {
+      const k = r.op === "get" ? getKey(r.type, r.key) : fnKey(r.name, r.parameters);
+      if (this.#step.has(k) || seen.has(k)) continue;
+      seen.add(k); keys.push(k); wanted.push(r);
+    }
+    if (wanted.length === 0) return;
+    const answers = this.p.store.read(wanted);
+    keys.forEach((k, i) => { const a = answers[i]; if (a) this.#step.set(k, a); });
+  }
+  #prepare(reading: { student: string; day: string; name?: string | undefined; editions: readonly Edition[]; books: readonly { course: string; book: string }[] }, tests: readonly TestRow[]): void {
+    const first: StoreRead[] = [];
+    for (const e of reading.editions) {
+      const book = bookKey(e);
+      if (!this.#there.has(`book:${book}`)) first.push({ op: "get", type: "book", key: book });
+      if (!this.#there.has(`book_edition:${e.code}`)) first.push({ op: "get", type: "book_edition", key: e.code });
+      if (!this.#units.has(e.code)) first.push({ op: "fn", name: "sql_book", parameters: { edition: e.code } });
+    }
+    for (const b of reading.books) {
+      const e = reading.editions.find((x) => x.courseKey === b.course);
+      if (e) first.push({ op: "get", type: "student_book", key: studentBookKey(reading.student, e.code) });
+    }
+    const rows = tests.filter((t) => textOf(t.testing_no) !== "");
+    for (const t of rows) {
+      first.push({ op: "get", type: "sitting", key: `lms:${textOf(t.testing_no)}` });
+      const place = placeOf(t, testLabel(t.paper_title, reading.name), reading.editions);
+      if (place && place.section !== place.unit?.key) first.push({ op: "get", type: "section_state", key: sectionStateKey(reading.student, place.section) });
+    }
+    this.#fetch(first);
+    const second: StoreRead[] = [];
+    let needsBoard = false;
+    for (const t of rows) {
+      const key = `lms:${textOf(t.testing_no)}`, hit = this.#step.get(getKey("sitting", key));
+      if (!hit?.ok) continue;
+      const stands = hit.value as StoredObject | null;
+      if (stands) {
+        second.push({ op: "fn", name: "sql_answers_of_sitting", parameters: { sitting: key } });
+        const paper = keyOf(stands.props["paper"]) ?? "";
+        if (paper !== "") second.push({ op: "get", type: "paper", key: paper });
+      } else {
+        const paperNo = textOf(t.paper_no);
+        if (paperNo !== "") { needsBoard = true; second.push({ op: "fn", name: "sql_sittings_by_number", parameters: { student: reading.student, lms_paper_no: paperNo } }); }
+      }
+      if (!stands || stands.props["grading"] === "ungraded") {
+        for (const i of t.items ?? []) {
+          if (i.result !== "X" && i.type !== "des") continue;
+          const typeNo = textOf(i.patNo), itemNo = textOf(i.lectureKey);
+          if (typeNo !== "" && !this.#there.has(`item_type:${typeNo}`)) second.push({ op: "get", type: "item_type", key: typeNo });
+          if (itemNo !== "" && !this.#there.has(`item:${itemNo}`)) second.push({ op: "get", type: "item", key: itemNo });
+        }
+      }
+    }
+    const board: StoreRead = { op: "fn", name: "sql_board", parameters: { students: [reading.student], today: reading.day, recent: reading.day } };
+    if (needsBoard) second.push(board);
+    this.#fetch(second);
+    // Each new test looks at every paper of his that waits, and only the board names those.
+    const told = needsBoard ? this.#step.get(fnKey(board.name, board.parameters)) : undefined;
+    if (told?.ok && Array.isArray(told.value)) this.#fetch((told.value as { part: string; key: string }[]).filter((x) => x.part === "paper").map((x): StoreRead => ({ op: "get", type: "paper", key: x.key })));
   }
   /** The books of his courses, and those of the tests of a book that he has left. */
   #editions(courses: readonly Course[], tests: readonly TestRow[]): Edition[] {
