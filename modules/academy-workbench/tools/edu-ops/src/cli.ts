@@ -29,6 +29,7 @@ import {
 import { runStudyReportBranch, runStudyReportPlan, runStudyReportReconcile, runStudyReportSave } from './studyreport.ts';
 import { UNRECORDED_ANSWER, type SendAttemptView } from './attempt-ledger.ts';
 import { runStudyReportView } from './studyreport-view.ts';
+import { compareResult, parseNumericScore, type AttemptItemSummary, type ExpectedResult } from './attempt-items.ts';
 import {
   loadCismPlan,
   runCismPlan,
@@ -375,6 +376,32 @@ function intFlag(flags: ParsedArgs['flags'], name: string): number | undefined {
   return Number(raw);
 }
 
+const EXPECT_FLAGS = ['expect-wrong', 'expect-correct', 'expect-score'] as const;
+
+/** The teacher's marks of `assessments --testing-no <n> --expect-wrong ... --expect-correct ...`, or null when none are given (spec R3h). */
+function expectedResultFlags(flags: ParsedArgs['flags'], studentNamed: boolean): ExpectedResult | null {
+  if (EXPECT_FLAGS.every((f) => flags[f] === undefined)) return null;
+  const wrongRaw = strFlag(flags, 'expect-wrong');
+  const correctCount = intFlag(flags, 'expect-correct');
+  if (wrongRaw === undefined || correctCount === undefined || !strFlag(flags, 'testing-no') || !studentNamed) {
+    refuse('invalid_input', 'expected_result_incomplete', ['--expect-wrong', '--expect-correct', '--testing-no'], 'Pass <student>, --testing-no <n>, --expect-wrong <n,..|none> and --expect-correct <n> together.');
+  }
+  const conflicts = ['cache-only', 'out'].filter((f) => flags[f] !== undefined);
+  if (conflicts.length > 0) {
+    refuse('invalid_input', 'expected_result_reads_live', conflicts.map((f) => `--${f}`), 'The check of a saved result always reads the LMS and answers on stdout: leave these flags out.');
+  }
+  const parts = wrongRaw.trim() === 'none' ? [] : wrongRaw.split(',').map((s) => s.trim());
+  if (parts.some((s) => !/^[1-9][0-9]{0,2}$/.test(s)) || new Set(parts).size !== parts.length) {
+    refuse('invalid_input', 'expect_wrong_invalid', ['--expect-wrong'], 'Use item numbers, each once, such as --expect-wrong 2,4, or --expect-wrong none.');
+  }
+  const scoreRaw = strFlag(flags, 'expect-score');
+  const score = scoreRaw === undefined ? undefined : parseNumericScore(scoreRaw);
+  if (score === null || (score !== undefined && score < 0)) {
+    refuse('invalid_input', 'expect_score_invalid', ['--expect-score'], 'Use a number, such as --expect-score 85.');
+  }
+  return { wrongOrdinals: parts.map(Number).sort((a, b) => a - b), correctCount, ...(score !== undefined ? { score } : {}) };
+}
+
 function resolveOutputFormat(flags: ParsedArgs['flags']): OutputFormat {
   const fmt = strFlag(flags, 'format');
   if (fmt === undefined) return 'json';
@@ -509,6 +536,11 @@ Flags:
                          stdout then carries a short receipt (out, bytes, totalCount, itemDetail)
   --teacher <teacherKey> The teacher of the read (default: the signed-in one)
   --answers              Include per-item answer sheet
+  --expect-wrong <n,..|none>  With <student>, --testing-no and --expect-correct: after marks were saved, read the attempt live and compare it
+                         with the marks the teacher gave (0 writes). data.resultCheck: same (exit 0); else refused result_differs (exit 2),
+                         naming the item numbers, or result_unreadable (exit 3). An item without a mark is never taken for correct
+  --expect-correct <n>   The number of correct items the teacher gave
+  --expect-score <n>     Also compare the score
 
 A plain read (no --testing-no, no --items) that leaves rows without items answers data.itemDetail
 (status not_read, testingNos, nextAction): their correct_count/wrong_ordinals are null because the items
@@ -1894,6 +1926,7 @@ export async function runCli(
             'type',
             'testing-no',
             'paper-no',
+            ...EXPECT_FLAGS,
             'unit',
             'teacher',
             'student-key',
@@ -1907,12 +1940,15 @@ export async function runCli(
         if (strFlag(parsed.flags, 'student-key')) sel.studentKey = strFlag(parsed.flags, 'student-key');
         if (strFlag(parsed.flags, 'student-name')) sel.studentName = strFlag(parsed.flags, 'student-name');
         if (boolFlag(parsed.flags, 'fill')) {
-          const narrowing = ['end-date', 'type', 'testing-no', 'paper-no', 'unit', 'answers', 'out', 'fresh', 'cache-only'].filter((f) => parsed.flags[f] !== undefined);
+          const narrowing = ['end-date', 'type', 'testing-no', 'paper-no', 'unit', 'answers', 'out', 'fresh', 'cache-only', ...EXPECT_FLAGS].filter((f) => parsed.flags[f] !== undefined);
           if (narrowing.length > 0) refuse('invalid_input', 'fill_reads_everything', narrowing.map((f) => `--${f}`), '--fill reads every sitting from --since to today: pass only the student key and --since with it.');
           if (!sel.studentKey) refuse('invalid_input', 'student_key_required', ['--fill'], 'Pass --student-key <key> with --fill.');
           const res = await fillAssessments(buildRuntime(parsed.flags), sel.studentKey, strFlag(parsed.flags, 'start-date') ?? strFlag(parsed.flags, 'since'), strFlag(parsed.flags, 'teacher'));
           return finish('assessments', res.data, res.cache);
         }
+        const expected = expectedResultFlags(parsed.flags, Boolean(sel.studentKey || sel.studentName));
+        // A stored copy may be older than the save it is to confirm.
+        if (expected) parsed.flags.fresh = true;
         const res = await readAssessments(buildRuntime(parsed.flags), {
           ...sel,
           startDate: strFlag(parsed.flags, 'start-date') ?? strFlag(parsed.flags, 'since'),
@@ -1928,6 +1964,28 @@ export async function runCli(
         // With --testing-no the attempt's items were asked for; a row still without items is answered by attemptDetail, not a hint to ask again.
         const itemDetail = strFlag(parsed.flags, 'testing-no') ? null : assessmentItemDetail(res.data.results);
         const data = itemDetail ? { ...res.data, itemDetail } : res.data;
+        if (expected) {
+          const resultCheck = compareResult(expected, (res.data.attemptDetail ?? null) as AttemptItemSummary | null);
+          if (resultCheck.status === 'same') return finish('assessments', { ...data, resultCheck }, res.cache);
+          const unreadable = resultCheck.status === 'unreadable';
+          const exitCode = unreadable ? EXIT_UNAVAILABLE : EXIT_REFUSED;
+          const payload = {
+            ok: false as const,
+            status: unreadable ? ('unavailable' as const) : ('refused' as const),
+            schemaVersion: SCHEMA_VERSION,
+            exitCode,
+            command: 'assessments',
+            causeClass: unreadable ? ('no_data' as const) : ('invalid_input' as const),
+            reasonCode: unreadable ? 'result_unreadable' : 'result_differs',
+            checked: unreadable ? ['attemptDetail'] : resultCheck.differs,
+            nextAction: unreadable
+              ? 'The LMS showed no items of this attempt, so nothing is confirmed. Check the testing number and pass --since with a day on or before the test.'
+              : 'The LMS does not hold the marks given. Show the teacher the item numbers in data.resultCheck; after a correction run the same check again.',
+            cache: res.cache,
+            data: { resultCheck },
+          };
+          return { exitCode, stdout: JSON.stringify(payload, null, 2) + '\n', stderr: '' };
+        }
         const assessOut = strFlag(parsed.flags, 'out');
         if (assessOut) {
           // Large answers (--items is often > 200 KB) go to a new 0600 file; stdout carries a short receipt.
