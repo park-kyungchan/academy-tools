@@ -298,6 +298,40 @@ function matchesDifficulty(itemDifficulty: unknown, filter: string | undefined):
   return String(itemDifficulty).trim().toLowerCase() === filter.trim().toLowerCase();
 }
 
+export interface ItemSetsOfPage {
+  scope: 'page';
+  sets: { examtextKey: string; lectureKeys: string[]; notShown: string[] }[];
+  splitSetItems: number | null;
+  passageUnknown: string[];
+}
+
+/**
+ * The sets (items of one shared passage, `examtext_key` not 0) that have an item in the answer, compared with the whole page read,
+ * so a filter or a limit never cuts a set silently. Only a cut is certain here: a set can go on on another page or under another
+ * type, so a set whole on this page, or an item without a readable key, leaves the count `null`, never 0.
+ */
+export function setItemsOfPage(
+  shown: readonly Record<string, unknown>[],
+  page: readonly Record<string, unknown>[],
+): ItemSetsOfPage {
+  const shownKeys = new Set(shown.map((item) => String(item.lectureKey)));
+  const byPassage = new Map<string, string[]>();
+  const passageUnknown: string[] = [];
+  for (const item of page) {
+    const lectureKey = String(item.lectureKey);
+    const sf = item.sourceFields as Record<string, unknown> | null | undefined;
+    const passage = String(sf?.examtext_key ?? '').trim();
+    if (!/^[0-9]+$/.test(passage)) passageUnknown.push(lectureKey);
+    else if (!/^0+$/.test(passage)) byPassage.set(passage, [...(byPassage.get(passage) ?? []), lectureKey]);
+  }
+  const sets = [...byPassage]
+    .filter(([, keys]) => keys.some((k) => shownKeys.has(k)))
+    .map(([examtextKey, lectureKeys]) => ({ examtextKey, lectureKeys, notShown: lectureKeys.filter((k) => !shownKeys.has(k)) }));
+  const unknown = passageUnknown.length > 0 || sets.some((s) => s.notShown.length === 0);
+  const split = sets.reduce((n, s) => n + s.lectureKeys.length - s.notShown.length, 0);
+  return { scope: 'page', sets, splitSetItems: unknown ? null : split, passageUnknown };
+}
+
 export async function readItemBankList(
   deps: ItemBankRuntimeDeps,
   input: ItemBankListInput,
@@ -368,6 +402,7 @@ export async function readItemBankList(
         page,
         pageSize: 50,
         items,
+        setItems: setItemsOfPage(items, items),
         totalCount: items.length,
         academyWrites: 0,
       },
@@ -421,6 +456,7 @@ export async function readItemBankList(
           totalPages: cached.payload.totalPages,
           totalRecords: cached.payload.totalRecords,
           items: sliced,
+          setItems: setItemsOfPage(sliced, cached.payload.allItems),
           totalCount: sliced.length,
           sourceSha256: cached.payload.sourceSha256,
           observedAt: cached.payload.observedAt,
@@ -542,6 +578,7 @@ export async function readItemBankList(
       totalPages: value.totalPages,
       totalRecords: value.sourceRecordCount,
       items: sliced,
+      setItems: setItemsOfPage(sliced, allItems),
       totalCount: sliced.length,
       sourceSha256: value.sourceSha256,
       observedAt: value.observedAt,

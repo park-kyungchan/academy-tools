@@ -35,6 +35,10 @@ Tag-filtered search and evaluation (`F1`, `G1`)
 - R13: `item-bank find` applies `blank`-explanation and journal `caveat` exclusions at query time according to the active filter (for example excluding items tagged `explanation_quality=blank` or carrying a `blank_explanation` caveat when `--explanation nonblank` or `--explanation steps` is requested) without mutating any selection journal file. Returned rows include matched tags with their `status` and dynamic `stale` state, and always omit `answer` and `card_url`. Tests: `modules/academy-workbench/tools/edu-ops/tests/spec-item-find.test.ts` (`edu_ops_item_cache_r13_find_query_time_exclusion_and_no_answer_or_url`).
 - R14: `edu-ops item-bank eval --bench <path> --mode filter` runs offline (`0` HTTP requests, `0` model calls, credential-free under `ITEM_FIND_LOCK_PATH`) over a benchmark JSONL file of filter queries with expected acceptable keys, forbidden keys, and unit scope. Every report **always** includes `text_coverage` (`with_v4_text / total_in_scope`, plus numerator and denominator integers) alongside `precision_at_10`, `hard_filter_violations`, `unknown_mixed_count`, and `leak_count` (count of returned rows containing `answer` or `card_url`). The P0 acceptance baseline requires `hard_filter_violations = 0`, `unknown_mixed_count = 0`, and `leak_count = 0`. Tests: `modules/academy-workbench/tools/edu-ops/tests/spec-item-cache-routing.test.ts` (`edu_ops_item_cache_r14_eval_reports_text_coverage_and_zero_violations`).
 
+Set items in a list (R15 to R22 are named under Parked: P1 and are not used here)
+
+- R23: `edu-ops item-bank list` answers `setItems` with `scope: "page"`, `sets`, `splitSetItems` and `passageUnknown`, with no further LMS request. `sets` names each shared passage (`sourceFields.examtext_key` not `0`) that has an item in the answer: its `examtextKey`, all its `lectureKeys` on the LMS page read, and those `notShown` because of `--difficulty`, `--limit` or `--offset`. An item without a readable `examtext_key` (also every item of the local slice listed without `--pat-no`) is named in `passageUnknown`. A sibling on another page or under another `--pat-no` is not looked for, so an empty `notShown` does not say that the set is whole. `splitSetItems` is `0` when the answer holds no set item, the number of shown set items when every set in the answer has a `notShown` key, and `null` (not known) when a set has none or `passageUnknown` is not empty. `--format table` prints the four fields below the rows, each as whole JSON on its own line. Tests: `modules/academy-workbench/tools/edu-ops/tests/spec-item-bank.test.ts` (`edu_ops_item_cache_r23_list_names_split_sets`).
+
 ## Interface
 
 ### Controlled tag taxonomy (`item_tag`)
@@ -78,7 +82,7 @@ Tag-filtered search and evaluation (`F1`, `G1`)
 - Evidence limit: `<= 120` characters; zero URLs, phone numbers, email addresses, or student names.
 - Backup manifest limit: regular file (not a symlink), mtime `<= 24 hours`, must list and match SHA-256 for both `edu-ops-cache.sqlite` and `item-index.tgz` (or the named source archive basename).
 - Example invented keys: `900001`, `900002` (invented examples; no real item text, student data, card URLs, or answer keys appear in this specification).
-- Test files: `modules/academy-workbench/tools/edu-ops/tests/spec-item-cache-routing.test.ts`, `modules/academy-workbench/tools/edu-ops/tests/spec-item-text.test.ts`, `modules/academy-workbench/tools/edu-ops/tests/spec-item-find.test.ts`, `modules/academy-workbench/tools/edu-ops/tests/isolated-delegation.test.ts`.
+- Test files: `modules/academy-workbench/tools/edu-ops/tests/spec-item-cache-routing.test.ts`, `modules/academy-workbench/tools/edu-ops/tests/spec-item-text.test.ts`, `modules/academy-workbench/tools/edu-ops/tests/spec-item-find.test.ts`, `modules/academy-workbench/tools/edu-ops/tests/isolated-delegation.test.ts`, `modules/academy-workbench/tools/edu-ops/tests/spec-item-bank.test.ts`.
 
 ## Not included
 
