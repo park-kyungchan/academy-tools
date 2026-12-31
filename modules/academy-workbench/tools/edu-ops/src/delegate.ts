@@ -12,6 +12,14 @@ import { ITEM_FIND_FLAGS, fillReport, type FilledPage } from './item-find.ts';
 import { DEFAULT_JOURNAL_DAYS, ITEM_ISSUES_ENV, encodeItemIssues, readItemIssues } from './item-issues.ts';
 import { verifyBackupManifest } from './item-migrate.ts';
 import { validateItemTextInput } from './item-text.ts';
+import {
+  VERIFIED_PROOF_ENV,
+  createVerifiedProofFile,
+  verifyTeacherRequest,
+  type CreatedProof,
+  type ProofCreateOptions,
+  type VerifyRequestOptions,
+} from './request-provenance.ts';
 import { EXIT_REFUSED, EXIT_UNAVAILABLE, EduOpsError, type CliResult, type CliSuccess } from './types.ts';
 
 /**
@@ -529,6 +537,10 @@ export interface DelegateOptions {
   spawner?: SpawnSyncLike;
   /** Tests only: the Vertex grant of `item-bank text` (default resolveVisionGrant). */
   visionGrant?: (env: Record<string, string | undefined>) => VisionGrant;
+  /** Tests only: override `work` store verification options for `teacher_confirmed` tag writes. */
+  requestVerifyOptions?: VerifyRequestOptions;
+  /** Tests only: override `/run/edu-ops-verified` proof directory/uid for root-to-worker proof tests. */
+  proofCreateOptions?: ProofCreateOptions;
 }
 
 export function delegateToIsolatedWorker(
@@ -652,6 +664,28 @@ export function delegateToIsolatedWorker(
   }
 
   const secretEnv: WorkerSecretEnv = credentialFree ? {} : resolveWorkerCredentials(env, options.credentialPaths);
-  const result = launch(workerArgs, secretEnv, baseForwarded);
-  return { exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr };
+  const tagCmd = itemBankTagSubcommand(argv);
+  let proof: CreatedProof | null = null;
+  const forwarded = { ...baseForwarded };
+  if (tagCmd.isTag && tagCmd.sub === 'set' && readFlagValueFromArgv(workerArgs, 'status') === 'teacher_confirmed') {
+    const reqKey = readFlagValueFromArgv(workerArgs, 'request')?.trim() ?? '';
+    if (!reqKey) {
+      throw new EduOpsError(
+        EXIT_REFUSED,
+        'invalid_input',
+        'request_required',
+        ['request'],
+        'status=teacher_confirmed requires --request <id> referencing the teacher decision.',
+      );
+    }
+    const verified = verifyTeacherRequest(reqKey, options.requestVerifyOptions);
+    proof = createVerifiedProofFile(verified.request, verified.verificationMode, options.proofCreateOptions);
+    forwarded[VERIFIED_PROOF_ENV] = proof.path;
+  }
+  try {
+    const result = launch(workerArgs, secretEnv, forwarded);
+    return { exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr };
+  } finally {
+    proof?.cleanup();
+  }
 }

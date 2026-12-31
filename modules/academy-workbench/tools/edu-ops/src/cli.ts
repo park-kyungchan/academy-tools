@@ -71,6 +71,7 @@ import { ITEM_FIND_FLAGS, findItems, parseItemFindInput } from './item-find.ts';
 import { DEFAULT_JOURNAL_DAYS, ITEM_ISSUES_ENV, decodeItemIssues, readItemIssues } from './item-issues.ts';
 import { migrateLegacyIndex } from './item-migrate.ts';
 import { exportItemTags, recomputeRuleTags, setItemTag } from './item-tags.ts';
+import type { ProofVerifyOptions } from './request-provenance.ts';
 import { consumeVisionFromEnv, createVertexVisionExtractor, readItemText, validateItemTextInput, type VisionExtractor } from './item-text.ts';
 import {
   dailyRecordForWriteCommand,
@@ -209,6 +210,9 @@ export interface CliRuntimeOverrides {
   itemCardFetch?: (url: string) => Promise<Uint8Array>;
   visionExtractor?: () => VisionExtractor;
   itemTextSleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  /** Tests only: proof directory / root uid override for `item-bank tag set --status teacher_confirmed`. */
+  verifiedProofPath?: string;
+  proofVerifyOptions?: ProofVerifyOptions;
   /** Tests only: the effective uid `pdf merge` decides its root path by (default process.getuid()). */
   euid?: number;
   /** Tests only: the uid 10000 worker launch `pdf merge` uses for `--paper-no` reads as root. */
@@ -1296,7 +1300,7 @@ Flags:
   --method <name>        Method identifier (set)
   --evidence <text>      Short evidence note <= 120 chars, no URLs/phones/emails/names (set)
   --card-sha256 <hex>    Optional explicit card hash (set)
-  --request <id>         Ontology request ID required for teacher_confirmed (set)
+  --request <id>         Request act-rq-<32 hex> of the work store with the teacher's words; required and checked for teacher_confirmed (set)
   --out <path>           New 0600 JSONL output path strictly inside files/ (export)`,
   'item-bank migrate-legacy': `Usage: edu-ops item-bank migrate-legacy --from <dir-or-archive> --backup-manifest <SHA256SUMS>
 
@@ -3842,6 +3846,8 @@ export async function runCli(
               evidence: strFlag(parsed.flags, 'evidence') ?? '',
               cardSha256: strFlag(parsed.flags, 'card-sha256'),
               request: strFlag(parsed.flags, 'request'),
+              verifiedProofPath: overrides.verifiedProofPath,
+              proofVerifyOptions: overrides.proofVerifyOptions,
               nowMs: overrides.now?.(),
             });
             return finish('item-bank tag set', res.data, res.cache);

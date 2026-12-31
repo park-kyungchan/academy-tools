@@ -1,0 +1,26 @@
+# The request behind a teacher_confirmed write
+
+## Purpose
+
+A grade or an item tag marked `teacher_confirmed` says that the teacher decided it. This contract is what `edu-academy-memory grade` and `edu-ops item-bank tag set` check before they write that mark: that `--request` names a current request of the host's `work` store and that its words are the teacher's. Before it, any text of the right form passed. The lesson sessions and everything that reads a final score or a confirmed tag rely on it.
+
+## Requirements
+
+- R1: `edu-academy-memory grade` with `--written`, `--final-score` or `--withdraw`, and `edu-ops item-bank tag set` with `--status teacher_confirmed`, SHALL check `--request` by R2 and R3 before any write; a refusal writes nothing. The server side of a grade (`--server-score`, `--no-written`) and every other tag status need no request and are not checked. Tests: `grade_teacher_confirmed_rejects_arbitrary_aside_superseded_and_forged_unverified`, `grade_teacher_confirmed_accepts_settled_and_transcript_matched`, `edu_ops_item_cache_r8_teacher_confirmed_settled_and_transcript_matched`, `edu_ops_item_cache_r8_rejects_aside_superseded_agent_forged_and_env`.
+- R2: The request SHALL have the form `act-rq-` and 32 lower-case hexadecimal digits, and its head in the `work` store SHALL be no retraction and hold `status` `current`, a `route` other than `aside`, and `kind` `order`, `decision` or `answer`. A `superseded` one is refused `request_superseded`, any other `request_unverified`, both exit 2. Tests: as R1.
+- R3: When `words_verified` is true the request passes (`settled`). When it is false, a line that a person typed SHALL hold exactly its `words` (whitespace at both ends apart), in the session record that its `record` names or, without one, in those named after its `session` (`transcript_matched`); else it is refused `request_unverified`. A record is a regular file, no link, below `<passwd home>/.claude/projects/`. A line is a person's only when `entrypoint` is `cli`, `promptSource` is not `sdk`, none of `isMeta`, `isCompactSummary` and `isSidechain` is true, and it is either of `type` `user` with `origin.kind` `human` and a `rowSource` other than `harness`, `local` and `hook`, or a `queued_command` attachment whose `origin.kind` is `human` and which begins with no envelope of the harness; a message of another session (`<cross-session-message`, `[Cross-session delivery notice]`) and one of a Lead (`ORCH`) is none. The words of a slash command are those after its name. A line that leaves `origin` or `entrypoint` out proves nothing. Antigravity's records do not say who gave a prompt, so words said there pass only when the store has them as verified. Tests: `only_a_line_that_the_teacher_typed_proves_the_words`, `a_record_outside_the_sessions_of_the_user_proves_nothing`, `edu_ops_item_cache_r8_only_a_typed_line_proves_the_words`.
+- R4: `edu-ops` checks as root and writes the tag as uid 10000, which reads neither the store nor the records. Root SHALL hand the result over in a file `/run/edu-ops-verified/<32 hexadecimal digits>` of mode `0640`, `root:10000`, whatever the caller's umask, that names the request, expires after 60 seconds and is removed when the worker ends; the worker SHALL refuse `request_unverified` without a regular file there that root owns, that group and others cannot write, that is not expired and that names the same request. The environment variable `EDU_OPS_VERIFIED_PROOF_PATH` only names the file. The answer carries `verificationMode`. Tests: `edu_ops_item_cache_r8_proof_is_readable_by_the_worker_under_umask_077`, `edu_ops_item_cache_r8_rejects_aside_superseded_agent_forged_and_env`.
+- R5: A store that cannot be run, answers nothing readable, refuses the reading for another reason than a missing request, or does not answer within 10 seconds SHALL end in `request_store_unavailable`, exit 3, and nothing is written. Tests: `grade_teacher_confirmed_fails_closed_on_store_error`, `a_store_that_does_not_answer_is_given_up`, `edu_ops_item_cache_r8_fail_closed_when_work_store_unavailable`, `edu_ops_item_cache_r8_gives_up_a_store_that_does_not_answer`.
+- R6: No environment variable SHALL name another `work` store, engine or home for the check. A debug build of `edu-academy-memory` reads `EDU_WORK_STORE` and `EDU_ONT_BIN` for it when `--store` names a store other than the host's, for its tests; a release build never does. Tests: `grade_teacher_confirmed_ignores_hostile_work_and_ont_env_vars`, `edu_ops_item_cache_r8_rejects_aside_superseded_agent_forged_and_env`.
+
+## Interface
+
+- Store: `ont --sql-store /var/lib/ontology-platform/ont/v2 get` with `ONT_ROLE=lead`, read only.
+- Code: `crates/edu-academy-memory/src/provenance.rs` and `modules/academy-workbench/tools/edu-ops/src/request-provenance.ts`.
+- Test files: `crates/edu-academy-memory/tests/grade_provenance.rs` and `modules/academy-workbench/tools/edu-ops/tests/spec-item-cache-routing.test.ts`; both read the invented lines of `crates/edu-academy-memory/tests/fixtures/teacher-lines.json`.
+
+## Not included
+
+- Whether the words are about this grade or this item: the caller reads them.
+- When the matching line was typed: short words that the teacher typed earlier in the same session match too.
+- The other `teacher_confirmed` writes (`note`, `remind`, `counsel`), which take no request.

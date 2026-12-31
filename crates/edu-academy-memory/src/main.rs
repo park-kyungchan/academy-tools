@@ -3,6 +3,7 @@
 mod engine;
 mod import;
 mod pii;
+mod provenance;
 mod pupils;
 mod text;
 
@@ -240,15 +241,16 @@ fn run() -> Result<i32, Refusal> {
         println!("{} {}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
         return Ok(0);
     }
-    let mut store = None;
+    let mut cli_store = None;
     if args.first().map(String::as_str) == Some("--store") {
         if args.len() < 2 {
             return Err(Refusal::usage("--store", "--store takes a path"));
         }
-        store = Some(args[1].clone());
+        cli_store = Some(args[1].clone());
         args.drain(..2);
     }
-    let store = match store {
+    let test_store = cli_store.as_deref().is_some_and(|p| p != DEFAULT_STORE);
+    let store = match cli_store {
         Some(path) => Some(path),
         None => match std::env::var_os("EDU_ACADEMY_STORE") {
             Some(raw) => {
@@ -305,7 +307,7 @@ fn run() -> Result<i32, Refusal> {
             }
         }
         "scan" => scan(&engine, rest),
-        "grade" => grade(&engine, rest).map(|answer| {
+        "grade" => grade(&engine, rest, test_store).map(|answer| {
             println!("{answer}");
             0
         }),
@@ -2307,7 +2309,7 @@ fn grade_answer(key: &str, outcome: &str, applied: &[&str]) -> Value {
 
 /// `grade <slug> <ass_no> <testing_no> ...` (R8, write half of R11): the
 /// grade's writes as one `action batch`, or `withdraw_grade` alone.
-fn grade(engine: &Engine, args: &[String]) -> Result<Value, Refusal> {
+fn grade(engine: &Engine, args: &[String], test_store: bool) -> Result<Value, Refusal> {
     let (a, written, no_written, withdraw) = grade_args(args)?;
     let (slug, ass_no, testing_no) = (
         a.positional[0].as_str(),
@@ -2318,6 +2320,9 @@ fn grade(engine: &Engine, args: &[String]) -> Result<Value, Refusal> {
     check_digits(ass_no, "ass_no")?;
     check_digits(testing_no, "testing_no")?;
     let given = grade_given(&a, written, no_written, withdraw)?;
+    if given.written || given.fin.is_some() || given.withdraw {
+        provenance::verify_teacher_request(a.required("request")?, test_store)?;
+    }
     let slug = engine.pupil(slug)?;
     let slug = slug.as_str();
     let key = format!("{slug}|{ass_no}|{testing_no}");
