@@ -730,6 +730,8 @@ function deriveClinic(i: Input, f: FactsType, e: Edits) {
   for (const r of allSources) if (r.section && r.section_title && !unitTitleByKey.has(r.section)) unitTitleByKey.set(r.section, r.section_title);
   const itemInfoByKey = new Map<string, ItemInfoRow>();
   for (const it of f.items_info ?? []) itemInfoByKey.set(it.key, it);
+  /** The question for the items names 500 at most. One beyond them was not asked for, which is not "our bank lacks it": the line of its wrong answer has its name. */
+  const askedItems = new Set(collectAllItemKeys(f)), notInBank = (r: SourceRow): boolean => !r.item || (f.items_info !== undefined && !itemInfoByKey.has(r.item) && (askedItems.has(r.item) || !r.item_label));
   const typeNameByKey = new Map<string, string>();
   for (const r of allSources) if (r.item_type && r.type_label) typeNameByKey.set(r.item_type, r.type_label);
   for (const it of f.items_info ?? []) if (it.item_type && it.item_type_label) typeNameByKey.set(it.item_type, it.item_type_label);
@@ -829,7 +831,7 @@ function deriveClinic(i: Input, f: FactsType, e: Edits) {
     const hasBook = isDigits(first.course) && isDigits(first.book);
     const types = [...new Set(rows.map((r) => r.item_type).filter(isDigits))];
     const missingNumbers = rows
-      .filter((r) => !r.item || (f.items_info !== undefined && !itemInfoByKey.has(r.item)))
+      .filter(notInBank)
       .map((r) => String(r.number));
     let lmsReason: string | undefined;
     if (!isDigits(i.lms)) lmsReason = "not_known_there";
@@ -979,7 +981,7 @@ function deriveClinic(i: Input, f: FactsType, e: Edits) {
     let keptPos = 0;
     for (const r of selectedRows) {
       const info = r.item ? itemInfoByKey.get(r.item) : undefined;
-      if (!r.item || (f.items_info !== undefined && !info)) {
+      if (notInBank(r)) {
         const list = withoutBySitting.get(r.sitting) ?? [];
         list.push(r);
         withoutBySitting.set(r.sitting, list);

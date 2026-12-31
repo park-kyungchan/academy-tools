@@ -2,7 +2,8 @@
  * A store in memory that runs the schema file itself: its criteria, its rules and its SQL texts, over Bun's
  * SQLite. It holds no rule of its own, so it cannot disagree with the schema; `schema/try/rules.ts` runs the
  * same batches here and on the real engine and compares every answer.
- * For tests, rehearsal and work without `ont`. It keeps nothing and knows no roles.
+ * For tests, rehearsal and work without `ont`, and for the one question whose answer is too long for the engine (`service/clinic-sources.ts`).
+ * It keeps nothing and knows no roles.
  */
 import { Database, type SQLQueryBindings, type Statement } from "bun:sqlite";
 import { canonical } from "../effect/approval.ts";
@@ -134,6 +135,14 @@ export class MemoryStore {
   /** How SQLite would run a function; the test looks for a look-up made for each row. */
   explain(name: string): string[] {
     return (this.#query(`EXPLAIN QUERY PLAN ${this.schema.functions[name].sql}`).all() as { detail: string }[]).map((r) => r.detail);
+  }
+
+  /** Objects as another store holds them, for a question that is put here in its place. No rule is asked: they stand there already. */
+  take(type: string, objects: readonly StoredObject[]): void {
+    const cols = Object.keys(this.schema.object_types[type].properties);
+    const put = this.#query(`INSERT OR REPLACE INTO object_${type} (_key, _revision, _sequence, ${cols.map((c) => `"${c}"`).join(", ")}) VALUES (?, ?, ?${", ?".repeat(cols.length)})`);
+    for (const o of objects) put.run(o.key, o.revision, ++this.#sequence, ...cols.map((c) => toCell(o.props[c])));
+    this.#answers.clear();
   }
 
   get(type: string, key: string): StoredObject | null {

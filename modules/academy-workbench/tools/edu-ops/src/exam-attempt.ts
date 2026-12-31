@@ -129,7 +129,12 @@ async function observePaper(client: AcademyHttpClient, attempt: AttemptRecord, p
   if (!form || form.testno !== paperNo || form.testname === null) return { seen: 'unclear', reason: 'exam_readback_unverified' };
   if (form.testname.trim() === '') return { seen: 'not_found' };
   if (form.testname !== plan.testName) return { seen: 'unclear', reason: 'paper_name_differs' };
-  const items = await client.readPaperExamList(paperNo);
+  const items = await client.readPaperExamList(paperNo).catch((error: unknown) => {
+    if (unreadablePage(error) === 'paper_exam_list_empty') return [];
+    throw error;
+  });
+  // The paper stands there by name and holds nothing: neither the saved paper nor "not there", so it frees no second save.
+  if (items.length === 0) return { seen: 'unclear', reason: 'empty_shell', shown: [{ paperNo, itemCount: 0 }] };
   return items.length === plan.items.length ? { seen: 'found', serverKey: paperNo } : { seen: 'unclear', reason: 'paper_item_count_differs' };
 }
 

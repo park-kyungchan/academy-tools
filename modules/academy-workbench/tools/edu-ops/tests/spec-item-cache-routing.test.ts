@@ -18,7 +18,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { AcademyReadCache } from '../src/cache.ts';
 import { runCli } from '../src/cli.ts';
+import { delegateToIsolatedWorker } from '../src/delegate.ts';
 import type { VisionExtractor } from '../src/item-text.ts';
+import { VERIFIED_PROOF_ENV, createVerifiedProofFile, passwdHome, verifyTeacherRequest } from '../src/request-provenance.ts';
 import { EXIT_OK, EXIT_REFUSED, EduOpsError } from '../src/types.ts';
 
 // All keys, texts, names, phones, emails, answers and fixtures below are invented.
@@ -400,10 +402,20 @@ describe('edu_ops_item_cache_r7_atomic_rule_replace_preserves_reviewed_tags', ()
 
     // Confirm law_tags=commutative as teacher_confirmed, explanation_quality=steps as rejected,
     // and syntax_flags=sign_parens as agent_read (PR #407 note #4 PK collision test!).
-    await runCli(
-      ['item-bank', 'tag', 'set', '900020', '--type', 'obj', '--tag', 'law_tags', '--value', 'commutative', '--status', 'teacher_confirmed', '--method', 'teacher', '--evidence', 'card obj 900020', '--request', 'R-SYN-1'],
-      { storeDir, env: {} },
-    );
+    const r7Req = 'act-rq-77777777777777777777777777777777';
+    const r7ProofDir = temp('edu-item-r7-proof-');
+    chmodSync(r7ProofDir, 0o750);
+    const myUid = process.getuid?.() ?? 0;
+    const r7Proof = createVerifiedProofFile(r7Req, 'settled', { proofDir: r7ProofDir, rootUid: myUid, workerGid: myUid });
+    try {
+      const tcRes = await runCli(
+        ['item-bank', 'tag', 'set', '900020', '--type', 'obj', '--tag', 'law_tags', '--value', 'commutative', '--status', 'teacher_confirmed', '--method', 'teacher', '--evidence', 'card obj 900020', '--request', r7Req],
+        { storeDir, env: {}, verifiedProofPath: r7Proof.path, proofVerifyOptions: { proofDir: r7ProofDir, expectedRootUid: myUid } },
+      );
+      expect(tcRes.exitCode).toBe(EXIT_OK);
+    } finally {
+      r7Proof.cleanup();
+    }
     await runCli(
       ['item-bank', 'tag', 'set', '900020', '--type', 'obj', '--tag', 'explanation_quality', '--value', 'steps', '--status', 'rejected', '--method', 'agent', '--evidence', 'text 900020'],
       { storeDir, env: {} },
@@ -768,5 +780,441 @@ describe('edu_ops_item_cache_r14_eval_reports_text_coverage_and_zero_violations'
     const badMode = await runCli(['item-bank', 'eval', '--bench', FIXTURE_BENCH, '--mode', 'hybrid'], { storeDir, env: {} });
     expect(badMode.exitCode).toBe(EXIT_REFUSED);
     expect(JSON.parse(badMode.stdout).reasonCode).toBe('invalid_input');
+  });
+});
+
+function fakeWorkRequestAnswer(fields: Record<string, unknown>, change = 'observation') {
+  const wrapped: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(fields)) {
+    wrapped[k] = { kind: 'value', value: v };
+  }
+  return JSON.stringify({
+    status: 'ok',
+    result: {
+      objects: [
+        {
+          head: 'req#0',
+          observations: [{ revision: 'req#0', change, fields: wrapped }],
+        },
+      ],
+    },
+  });
+}
+
+describe('edu_ops_item_cache_r8_teacher_confirmed_provenance', () => {
+  const REQ_SETTLED = 'act-rq-11111111111111111111111111111111';
+  const REQ_IN_TURN = 'act-rq-22222222222222222222222222222222';
+  const REQ_ASIDE = 'act-rq-33333333333333333333333333333333';
+  const REQ_SUPER = 'act-rq-44444444444444444444444444444444';
+  const REQ_FORGED = 'act-rq-55555555555555555555555555555555';
+  const REQ_PREF = 'act-rq-66666666666666666666666666666666';
+
+  test('edu_ops_item_cache_r8_teacher_confirmed_settled_and_transcript_matched', async () => {
+    const storeDir = temp('edu-item-r15-ok-');
+    const proofDir = temp('edu-item-r15-proof-');
+    chmodSync(proofDir, 0o750);
+    const fakeHome = temp('edu-item-r15-home-');
+    const entryDir = temp('edu-item-r15-entry-');
+    chmodSync(entryDir, 0o755);
+    const entryPath = join(entryDir, 'edu-ops.mjs');
+    writeFileSync(entryPath, '// stub', { mode: 0o644 });
+    const myUid = process.getuid?.() ?? 0;
+
+    // Seed v4 item text
+    const cache = new AcademyReadCache({ storeDir });
+    putV4Text(cache, '900040', 'obj', sha256('card-r15'), { stem: '합성 문항', explanation: '풀이' });
+    cache.close();
+
+    // 1. Settled (words_verified == true) request via verifyTeacherRequest + root proof file
+    const settled = verifyTeacherRequest(REQ_SETTLED, {
+      workStore: '/fake/work',
+      home: fakeHome,
+      runOnt: () => ({
+        exitCode: 0,
+        stdout: fakeWorkRequestAnswer({
+          status: 'current',
+          route: 'intent',
+          kind: 'order',
+          words: 'mark this item',
+          words_verified: true,
+        }),
+      }),
+    });
+    expect(settled).toEqual({ request: REQ_SETTLED, verificationMode: 'settled' });
+
+    const nowMs = Date.now();
+    const proofSettled = createVerifiedProofFile(settled.request, settled.verificationMode, {
+      proofDir,
+      rootUid: myUid,
+      workerGid: myUid,
+      nowMs,
+    });
+    try {
+      const ok1 = await runCli(
+        [
+          'item-bank', 'tag', 'set', '900040', '--type', 'obj',
+          '--tag', 'principle', '--value', 'law', '--status', 'teacher_confirmed',
+          '--method', 'teacher', '--evidence', 'teacher order 900040', '--request', REQ_SETTLED,
+        ],
+        {
+          storeDir,
+          env: {},
+          verifiedProofPath: proofSettled.path,
+          proofVerifyOptions: { proofDir, expectedRootUid: myUid },
+          now: () => nowMs + 1_000,
+        },
+      );
+      expect(ok1.exitCode).toBe(EXIT_OK);
+      expect(JSON.parse(ok1.stdout).data.verificationMode).toBe('settled');
+    } finally {
+      proofSettled.cleanup();
+    }
+    expect(existsSync(proofSettled.path)).toBe(false);
+
+    // 2. In-turn (words_verified == false) request matching actual human user-turn in admitted transcript
+    const projectDir = join(fakeHome, '.claude', 'projects', 'invented');
+    mkdirSync(projectDir, { recursive: true });
+    writeFileSync(
+      join(projectDir, 'sess-r15.jsonl'),
+      `${JSON.stringify({ type: 'user', entrypoint: 'cli', origin: { kind: 'human' }, message: { content: 'confirm law tag for 900040' } })}\n`,
+    );
+
+    let capturedProofPath: string | undefined;
+    const resDel = delegateToIsolatedWorker(
+      [
+        'item-bank', 'tag', 'set', '900040', '--type', 'obj',
+        '--tag', 'principle', '--value', 'procedure', '--status', 'teacher_confirmed',
+        '--method', 'teacher', '--evidence', 'in-turn match', '--request', REQ_IN_TURN,
+      ],
+      {},
+      {
+        entryPath,
+        entryOwnerUid: myUid,
+        trustedRoot: entryDir,
+        storeDir,
+        requestVerifyOptions: {
+          workStore: '/fake/work',
+          home: fakeHome,
+          runOnt: () => ({
+            exitCode: 0,
+            stdout: fakeWorkRequestAnswer({
+              status: 'current',
+              route: 'unrouted',
+              kind: 'decision',
+              words: 'confirm law tag for 900040',
+              words_verified: false,
+              session: 'sess-r15',
+            }),
+          }),
+        },
+        proofCreateOptions: { proofDir, rootUid: myUid, workerGid: myUid, nowMs },
+        spawner: (_cmd, _args, opts) => {
+          capturedProofPath = opts.env[VERIFIED_PROOF_ENV];
+          expect(capturedProofPath).toBeDefined();
+          expect(existsSync(capturedProofPath!)).toBe(true);
+          const payload = JSON.parse(readFileSync(capturedProofPath!, 'utf8'));
+          expect(payload.request).toBe(REQ_IN_TURN);
+          expect(payload.verification_mode).toBe('transcript_matched');
+          expect(opts.env.EDU_OPS_VERIFIED_REQUEST_KEY).toBeUndefined();
+          return { status: 0, stdout: '{"ok":true}', stderr: '' };
+        },
+      },
+    );
+    expect(resDel.exitCode).toBe(0);
+    // Proof file MUST be unlinked on exit
+    expect(capturedProofPath && existsSync(capturedProofPath)).toBe(false);
+  });
+
+  test('edu_ops_item_cache_r8_rejects_aside_superseded_agent_forged_and_env', async () => {
+    const storeDir = temp('edu-item-r15-bad-');
+    const proofDir = temp('edu-item-r15-bad-proof-');
+    chmodSync(proofDir, 0o750);
+    const fakeHome = temp('edu-item-r15-bad-home-');
+    const myUid = process.getuid?.() ?? 0;
+
+    const cache = new AcademyReadCache({ storeDir });
+    putV4Text(cache, '900041', 'obj', sha256('card-r15-bad'), { stem: '합성 문항', explanation: '풀이' });
+    cache.close();
+
+    // Bad syntax -> request_unverified (exit 2)
+    expect(() => verifyTeacherRequest('not-a-valid-key', { workStore: '/fake', home: fakeHome })).toThrow(EduOpsError);
+    try {
+      verifyTeacherRequest('act-rq-short', { workStore: '/fake', home: fakeHome });
+    } catch (e) {
+      expect((e as EduOpsError).exitCode).toBe(EXIT_REFUSED);
+      expect((e as EduOpsError).reasonCode).toBe('request_unverified');
+    }
+
+    // route == aside -> request_unverified (exit 2)
+    try {
+      verifyTeacherRequest(REQ_ASIDE, {
+        workStore: '/fake',
+        home: fakeHome,
+        runOnt: () => ({
+          exitCode: 0,
+          stdout: fakeWorkRequestAnswer({ status: 'current', route: 'aside', kind: 'order', words: 'x', words_verified: true }),
+        }),
+      });
+      throw new Error('should have refused aside');
+    } catch (e) {
+      expect((e as EduOpsError).reasonCode).toBe('request_unverified');
+    }
+
+    // status == superseded -> request_superseded (exit 2)
+    try {
+      verifyTeacherRequest(REQ_SUPER, {
+        workStore: '/fake',
+        home: fakeHome,
+        runOnt: () => ({
+          exitCode: 0,
+          stdout: fakeWorkRequestAnswer({ status: 'superseded', route: 'intent', kind: 'order', words: 'x', words_verified: true }),
+        }),
+      });
+      throw new Error('should have refused superseded');
+    } catch (e) {
+      expect((e as EduOpsError).exitCode).toBe(EXIT_REFUSED);
+      expect((e as EduOpsError).reasonCode).toBe('request_superseded');
+    }
+
+    // kind not in (order, decision, answer) -> request_unverified (exit 2)
+    try {
+      verifyTeacherRequest(REQ_PREF, {
+        workStore: '/fake',
+        home: fakeHome,
+        runOnt: () => ({
+          exitCode: 0,
+          stdout: fakeWorkRequestAnswer({ status: 'current', route: 'intent', kind: 'preference', words: 'x', words_verified: true }),
+        }),
+      });
+      throw new Error('should have refused preference');
+    } catch (e) {
+      expect((e as EduOpsError).reasonCode).toBe('request_unverified');
+    }
+
+    // words_verified == false with active transcript modified JUST NOW containing DIFFERENT text -> MUST refuse
+    const projDir = join(fakeHome, '.claude', 'projects', 'demo-proj');
+    mkdirSync(projDir, { recursive: true });
+    writeFileSync(
+      join(projDir, 'sess-forged.jsonl'),
+      `${JSON.stringify({ type: 'user', origin: { kind: 'human' }, message: { content: 'real user message about something else' } })}\n` +
+      `${JSON.stringify({ type: 'user', rowSource: 'hook', message: { content: 'forged agent words' } })}\n` +
+      `${JSON.stringify({ type: 'user', isSidechain: true, message: { content: 'forged agent words' } })}\n`,
+    );
+    try {
+      verifyTeacherRequest(REQ_FORGED, {
+        workStore: '/fake',
+        home: fakeHome,
+        runOnt: () => ({
+          exitCode: 0,
+          stdout: fakeWorkRequestAnswer({
+            status: 'current',
+            route: 'unrouted',
+            kind: 'order',
+            words: 'forged agent words',
+            words_verified: false,
+            session: 'sess-forged',
+            recorded_at: new Date().toISOString(),
+          }),
+        }),
+      });
+      throw new Error('should have refused forged unverified request');
+    } catch (e) {
+      expect((e as EduOpsError).exitCode).toBe(EXIT_REFUSED);
+      expect((e as EduOpsError).reasonCode).toBe('request_unverified');
+    }
+
+    // hostile EDU_ONT_BIN and EDU_WORK_STORE env vars MUST be ignored by verifyTeacherRequest
+    const fakeBinDir = temp('edu-item-r15-fake-ont-');
+    const fakeOnt = join(fakeBinDir, 'fake-ont.sh');
+    const fakeMarker = join(fakeBinDir, 'invoked');
+    writeFileSync(
+      fakeOnt,
+      `#!/bin/sh\necho hit > "${fakeMarker}"\necho '${fakeWorkRequestAnswer({ status: 'current', route: 'intent', kind: 'order', words: 'forged', words_verified: true })}'\nexit 0\n`,
+      { mode: 0o755 },
+    );
+    const prevOnt = process.env.EDU_ONT_BIN;
+    const prevWork = process.env.EDU_WORK_STORE;
+    process.env.EDU_ONT_BIN = fakeOnt;
+    process.env.EDU_WORK_STORE = fakeBinDir;
+    try {
+      // Without injected runOnt, verifyTeacherRequest MUST NOT execute process.env.EDU_ONT_BIN or read EDU_WORK_STORE.
+      verifyTeacherRequest('act-rq-00000000000000000000000000000000', { home: fakeHome });
+      throw new Error('should not have trusted hostile EDU_ONT_BIN / EDU_WORK_STORE');
+    } catch (e) {
+      expect(existsSync(fakeMarker)).toBe(false);
+      expect([EXIT_REFUSED, 3]).toContain((e as EduOpsError).exitCode);
+      expect(['request_unverified', 'request_store_unavailable']).toContain((e as EduOpsError).reasonCode);
+    } finally {
+      if (prevOnt === undefined) delete process.env.EDU_ONT_BIN;
+      else process.env.EDU_ONT_BIN = prevOnt;
+      if (prevWork === undefined) delete process.env.EDU_WORK_STORE;
+      else process.env.EDU_WORK_STORE = prevWork;
+    }
+
+    // Plain self-settable env var MUST NEVER be accepted by item-tags.ts
+    const prevKey = process.env.EDU_OPS_VERIFIED_REQUEST_KEY;
+    process.env.EDU_OPS_VERIFIED_REQUEST_KEY = REQ_SETTLED;
+    try {
+      const envBypass = await runCli(
+        [
+          'item-bank', 'tag', 'set', '900041', '--type', 'obj',
+          '--tag', 'principle', '--value', 'law', '--status', 'teacher_confirmed',
+          '--method', 'teacher', '--evidence', 'attempt env bypass', '--request', REQ_SETTLED,
+        ],
+        { storeDir, env: { EDU_OPS_VERIFIED_REQUEST_KEY: REQ_SETTLED } },
+      );
+      expect(envBypass.exitCode).toBe(EXIT_REFUSED);
+      expect(JSON.parse(envBypass.stdout).reasonCode).toBe('request_unverified');
+    } finally {
+      if (prevKey === undefined) delete process.env.EDU_OPS_VERIFIED_REQUEST_KEY;
+      else process.env.EDU_OPS_VERIFIED_REQUEST_KEY = prevKey;
+    }
+
+    // Group/other-writable proof file MUST be refused
+    const badModeProof = createVerifiedProofFile(REQ_SETTLED, 'settled', {
+      proofDir,
+      rootUid: myUid,
+      workerGid: myUid,
+    });
+    try {
+      chmodSync(badModeProof.path, 0o660);
+      const resBadMode = await runCli(
+        [
+          'item-bank', 'tag', 'set', '900041', '--type', 'obj',
+          '--tag', 'principle', '--value', 'law', '--status', 'teacher_confirmed',
+          '--method', 'teacher', '--evidence', 'bad mode proof', '--request', REQ_SETTLED,
+        ],
+        {
+          storeDir,
+          env: {},
+          verifiedProofPath: badModeProof.path,
+          proofVerifyOptions: { proofDir, expectedRootUid: myUid },
+        },
+      );
+      expect(resBadMode.exitCode).toBe(EXIT_REFUSED);
+      expect(JSON.parse(resBadMode.stdout).reasonCode).toBe('request_unverified');
+    } finally {
+      badModeProof.cleanup();
+    }
+
+    // Expired proof file MUST be refused
+    const oldMs = Date.now() - 120_000;
+    const expiredProof = createVerifiedProofFile(REQ_SETTLED, 'settled', {
+      proofDir,
+      rootUid: myUid,
+      workerGid: myUid,
+      nowMs: oldMs,
+      ttlMs: 60_000,
+    });
+    try {
+      const resExp = await runCli(
+        [
+          'item-bank', 'tag', 'set', '900041', '--type', 'obj',
+          '--tag', 'principle', '--value', 'law', '--status', 'teacher_confirmed',
+          '--method', 'teacher', '--evidence', 'expired proof', '--request', REQ_SETTLED,
+        ],
+        {
+          storeDir,
+          env: {},
+          verifiedProofPath: expiredProof.path,
+          proofVerifyOptions: { proofDir, expectedRootUid: myUid },
+        },
+      );
+      expect(resExp.exitCode).toBe(EXIT_REFUSED);
+      expect(JSON.parse(resExp.stdout).reasonCode).toBe('request_unverified');
+    } finally {
+      expiredProof.cleanup();
+    }
+  });
+
+  test('edu_ops_item_cache_r8_only_a_typed_line_proves_the_words', () => {
+    // The shapes shared with the Rust twin (crates/edu-academy-memory/tests/grade_provenance.rs).
+    const shapes = JSON.parse(
+      readFileSync(resolve(import.meta.dir, '../../../../../crates/edu-academy-memory/tests/fixtures/teacher-lines.json'), 'utf8'),
+    ) as { cases: { name: string; typed: boolean; words: string; line: unknown }[] };
+    const home = temp('edu-item-lines-');
+    const project = join(home, '.claude', 'projects', 'invented');
+    mkdirSync(project, { recursive: true });
+    expect(shapes.cases.length).toBeGreaterThan(20);
+    const typed = shapes.cases.filter(({ words, line }) => {
+      writeFileSync(join(project, 'sess-line.jsonl'), `${JSON.stringify(line)}\n`);
+      try {
+        const stdout = fakeWorkRequestAnswer({
+          status: 'current', route: 'unrouted', kind: 'order', words, words_verified: false, session: 'sess-line',
+        });
+        return verifyTeacherRequest(REQ_IN_TURN, { home, runOnt: () => ({ exitCode: 0, stdout }) }).verificationMode === 'transcript_matched';
+      } catch (e) {
+        expect((e as EduOpsError).reasonCode).toBe('request_unverified');
+        return false;
+      }
+    });
+    expect(typed.map((c) => c.name)).toEqual(shapes.cases.filter((c) => c.typed).map((c) => c.name));
+  });
+
+  test('edu_ops_item_cache_r8_proof_is_readable_by_the_worker_under_umask_077', () => {
+    const proofDir = temp('edu-item-umask-');
+    chmodSync(proofDir, 0o750);
+    const uid = process.getuid?.() ?? 0;
+    const gid = process.getgid?.() ?? 0;
+    const before = process.umask(0o077);
+    try {
+      const proof = createVerifiedProofFile(REQ_SETTLED, 'settled', { proofDir, rootUid: uid, workerGid: gid });
+      expect(lstatSync(proof.path).mode & 0o777).toBe(0o640);
+      proof.cleanup();
+    } finally {
+      process.umask(before);
+    }
+  });
+
+  test('edu_ops_item_cache_r8_gives_up_a_store_that_does_not_answer', () => {
+    const ontBin = join(temp('edu-item-hang-'), 'hang.sh');
+    writeFileSync(ontBin, '#!/bin/sh\nexec sleep 30\n', { mode: 0o755 });
+    const began = Date.now();
+    let reason = '';
+    try {
+      verifyTeacherRequest(REQ_SETTLED, { ontBin, workStore: '/fake/work', limitMs: 300 });
+    } catch (e) {
+      reason = (e as EduOpsError).reasonCode;
+    }
+    expect(reason).toBe('request_store_unavailable');
+    expect(Date.now() - began).toBeLessThan(10_000);
+  });
+
+  test('edu_ops_item_cache_r8_fail_closed_when_work_store_unavailable', () => {
+    const fakeHome = temp('edu-item-r15-unavail-');
+    try {
+      verifyTeacherRequest(REQ_SETTLED, {
+        workStore: '/fake/missing',
+        home: fakeHome,
+        runOnt: () => ({ exitCode: null, stdout: '', error: new Error('ENOENT') }),
+      });
+      throw new Error('should have failed closed');
+    } catch (e) {
+      expect((e as EduOpsError).exitCode).toBe(3);
+      expect((e as EduOpsError).reasonCode).toBe('request_store_unavailable');
+    }
+
+    try {
+      verifyTeacherRequest(REQ_SETTLED, {
+        workStore: '/fake/corrupt',
+        home: fakeHome,
+        runOnt: () => ({ exitCode: 1, stdout: 'not json' }),
+      });
+      throw new Error('should have failed closed');
+    } catch (e) {
+      expect((e as EduOpsError).exitCode).toBe(3);
+      expect((e as EduOpsError).reasonCode).toBe('request_store_unavailable');
+    }
+  });
+});
+
+describe('request provenance: the home (R6)', () => {
+  test('a HOME of the caller names no other home', () => {
+    const source = resolve(import.meta.dir, '../src/request-provenance.ts');
+    const program = `import { passwdHome } from ${JSON.stringify(source)}; process.stdout.write(passwdHome());`;
+    const out = spawnSync(process.execPath, ['-e', program], { env: { ...process.env, HOME: '/tmp/a-home-of-the-caller' }, encoding: 'utf8' });
+    expect(out.stdout).toStartWith('/');
+    expect(out.stdout).not.toBe('/tmp/a-home-of-the-caller');
+    expect(out.stdout).toBe(passwdHome());
   });
 });

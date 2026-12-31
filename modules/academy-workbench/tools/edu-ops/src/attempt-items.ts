@@ -227,6 +227,57 @@ export function summarizeAttemptItems(params: {
   };
 }
 
+/** The marks the teacher gave for one attempt. */
+export interface ExpectedResult {
+  wrongOrdinals: number[];
+  correctCount: number;
+  /** Compared only when given. */
+  score?: number;
+}
+
+export interface ResultCheck {
+  status: 'same' | 'different' | 'unreadable';
+  expected: ExpectedResult;
+  actual: { wrongOrdinals: number[]; correctCount: number; score: number | null; itemCount: number; observedAt: string } | null;
+  differs: Array<'wrong_ordinals' | 'correct_count' | 'score' | 'unmarked'>;
+  /** Wrong for the teacher, not wrong on the server. */
+  notWrongOnServer: number[];
+  /** Wrong on the server, not wrong for the teacher. */
+  wrongOnlyOnServer: number[];
+  /** Items the server holds without O or X: never taken for correct. */
+  unmarked: number[];
+}
+
+/** Compares the teacher's marks with the attempt read back. An attempt without items is unreadable, never the same. */
+export function compareResult(expected: ExpectedResult, attempt: AttemptItemSummary | null): ResultCheck {
+  if (!attempt || attempt.items.length === 0) {
+    return { status: 'unreadable', expected, actual: null, differs: [], notWrongOnServer: [], wrongOnlyOnServer: [], unmarked: [] };
+  }
+  const notWrongOnServer = expected.wrongOrdinals.filter((n) => !attempt.wrongOrdinals.includes(n));
+  const wrongOnlyOnServer = attempt.wrongOrdinals.filter((n) => !expected.wrongOrdinals.includes(n));
+  const unmarked = attempt.items.filter((it) => it.result === 'unscored').map((it) => it.ordinal);
+  const differs: ResultCheck['differs'] = [];
+  if (notWrongOnServer.length > 0 || wrongOnlyOnServer.length > 0) differs.push('wrong_ordinals');
+  if (attempt.correctCount !== expected.correctCount) differs.push('correct_count');
+  if (expected.score !== undefined && attempt.totalScore !== expected.score) differs.push('score');
+  if (unmarked.length > 0) differs.push('unmarked');
+  return {
+    status: differs.length === 0 ? 'same' : 'different',
+    expected,
+    actual: {
+      wrongOrdinals: attempt.wrongOrdinals,
+      correctCount: attempt.correctCount,
+      score: attempt.totalScore,
+      itemCount: attempt.itemCount,
+      observedAt: attempt.observedAt,
+    },
+    differs,
+    notWrongOnServer,
+    wrongOnlyOnServer,
+    unmarked,
+  };
+}
+
 /**
  * Counts `multiple_count` (obj) and `subjective_count` (sbj + des) for `actTestingResultDetail`.
  * Verified live: `actTestingResultDetail` slices ordinals 1..N at `multiple_count`, placing

@@ -6,8 +6,10 @@ A journal is one append-only JSON-lines file a selection, kept in the private wo
 Usage:
   selection_journal.py check <journal> [--names <file>]
   selection_journal.py find <lecture_key>... --days <dir>
+  selection_journal.py session <journal> --days <dir> [--attempts <attempt ledger of edu-ops>]
+Contract: specs/item-selection/journal.md (academy-tools).
 This guards against mistakes, not against an adversary: every private path is an argument, none is named here.
-Exit: 0 accepted, 1 a line or the file refused (each refusal on stderr), 2 usage or an unreadable file.
+Exit: 0 accepted, 1 a line or the file refused or a gap in a session (each on stderr), 2 usage or an unreadable file.
 """
 import json
 import os
@@ -15,7 +17,7 @@ import re
 import stat
 import sys
 import unicodedata
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 TEXT_MAX = 400
@@ -29,6 +31,9 @@ RANGE = r"[A-Za-z0-9._/-]+:[0-9]+-[0-9]+"
 SOURCE = re.compile(r"^(?:(?:text|lectures) [1-9][0-9]{0,11}|card (?:obj|sbj|des) [1-9][0-9]{0,11}"
                     r"|paper [1-9][0-9]{0,11}|corpus " + RANGE + r")$")
 THEORY = re.compile(r"^" + RANGE + r"$")
+MARKING = re.compile(r"^marking [0-9]{8}$")
+CITE = re.compile(r"^[0-9]{8}/selection-[^/\s:]{1,80}\.jsonl:[1-9][0-9]{0,5}$")
+SHA = re.compile(r"^[0-9a-f]{64}$")
 URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://|(?<![A-Za-z0-9])www\.", re.I)
 # Contact forms are searched only in the free-text fields: every other field has a closed form of its own
 # (keys, typed sources, ranges, request keys), and a pattern there refused real request keys (review r4 of PR 302).
@@ -39,6 +44,8 @@ PHONE = re.compile(r"(?<!\d)(?:\+\d{1,3}" + SEP + r"\(?\d{1,4}\)?(?:" + SEP + r"
 EMAIL = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@.\d]{2,}")
 VARIANTS = {"obj", "sbj", "des", "any"}
 IMPACTS = {"exclude", "caveat", "with_passage", "none"}
+EXAM_ROUTES = {"exam_save", "exam_pool_save", "exam_assign"}
+ROUTES = EXAM_ROUTES | {"dailyrecord"}
 
 
 def utc_second(v):
@@ -102,18 +109,34 @@ def theory(v):
     return v == ["no_corpus_support"] or strings(v, 1, 4, lambda x: isinstance(x, str) and THEORY.fullmatch(x) is not None)
 
 
+def marking(v):
+    return isinstance(v, str) and MARKING.fullmatch(v) is not None
+
+
+def cite(v):
+    return isinstance(v, str) and CITE.fullmatch(v) is not None
+
+
 # kind -> (required fields, optional fields); each field -> its test
 FIELDS = {
     "issue": ({"lecture_key": key, "variant": lambda v: one_of(v, VARIANTS), "code": lambda v: isinstance(v, str) and CODE.fullmatch(v) is not None,
-               "detail": text, "source": source, "impact": lambda v: one_of(v, IMPACTS)}, {}),
+               "detail": text, "source": source, "impact": lambda v: one_of(v, IMPACTS)},
+              {"found_by": lambda v: one_of(v, {"agent", "teacher"}), "told_at": utc_second}),
     "unit": ({"lecture_key": key, "variant": lambda v: one_of(v, VARIANTS), "statement": text, "data": text, "logic": text,
               "action": text, "security": text, "item_sources": lambda v: strings(v, 1, 4, source), "theory_sources": theory}, {}),
     "choice": ({"slot": slot, "request": lambda v: isinstance(v, str) and REQUEST.fullmatch(v) is not None},
                {"lecture_key": key, "variant": lambda v: one_of(v, VARIANTS | {"unknown"}), "alternatives": lambda v: strings(v, 0, 10, key),
                 "reason": text, "reason_unavailable": is_true, "withdrawn": is_true}),
-    "result": ({"slot": slot, "paper": key, "ordinal": lambda v: count(v) and v > 0, "correct": count, "total": lambda v: count(v) and v > 0,
-                "wrong_student_keys": lambda v: strings(v, 0, 200, key), "source": source,
-                "observed_at": utc_second}, {}),
+    "result": ({"slot": slot, "ordinal": lambda v: count(v) and v > 0, "correct": count, "total": lambda v: count(v) and v > 0,
+                "wrong_student_keys": lambda v: strings(v, 0, 200, key), "source": lambda v: source(v) or marking(v),
+                "observed_at": utc_second}, {"paper": key}),
+    "shown": ({"slot": slot, "lecture_key": key, "variant": lambda v: one_of(v, VARIANTS), "read_at": utc_second},
+              {"examtext_key": lambda v: count(v) or v == "0" or key(v), "passage_shown": is_true,
+               "set_keys": lambda v: strings(v, 1, 20, key), "cites": lambda v: strings(v, 0, 40, cite), "asked": is_true}),
+    "printed": ({"paper": key, "lecture_keys": lambda v: strings(v, 1, 100, key), "passages": lambda v: strings(v, 0, 50, key)}, {}),
+    "write": ({"route": lambda v: isinstance(v, str) and CODE.fullmatch(v) is not None, "plan": lambda v: isinstance(v, str) and SHA.fullmatch(v) is not None,
+               "request": lambda v: isinstance(v, str) and REQUEST.fullmatch(v) is not None, "approved_at": utc_second,
+               "readback": lambda v: one_of(v, {"confirmed", "uncertain", "not_found"})}, {}),
 }
 
 
@@ -175,7 +198,7 @@ def checked(raw, names):
         return f"holds {found}", None
     kind = obj.get("kind")
     if not isinstance(kind, str) or kind not in FIELDS:
-        return "kind is not one of issue, unit, choice, result", None
+        return f"kind is not one of {', '.join(FIELDS)}", None
     if not utc_second(obj.get("at")):
         return "at is missing or not a UTC second (YYYY-MM-DDTHH:MM:SSZ)", None
     required, optional = FIELDS[kind]
@@ -199,6 +222,10 @@ def checked(raw, names):
             return "choice: exactly one of reason and reason_unavailable", None
     if kind == "result" and obj["correct"] > obj["total"]:
         return "result: correct is more than total", None
+    if kind == "result" and not marking(obj["source"]) and "paper" not in obj:
+        return "result: missing field paper", None
+    if kind == "result" and marking(obj["source"]) and obj["correct"] + len({str(k) for k in obj["wrong_student_keys"]}) != obj["total"]:
+        return "result: correct and wrong_student_keys do not add up to total", None
     return None, obj
 
 
@@ -262,7 +289,8 @@ def cmd_check(path, names_path):
         print(f"refused line {n}: {why}" if n else f"refused: {why}", file=sys.stderr)
     last, result_state, _, superseded = slot_state(lines)
     kinds = {k: sum(1 for _, o in lines if o["kind"] == k) for k in FIELDS}
-    print(" ".join(f"{k} {c}" for k, c in kinds.items()) + f"; superseded choices {superseded}")
+    counts = [f"{k} {c}" for k, c in kinds.items()]
+    print(" ".join(counts[:4]) + f"; superseded choices {superseded}; " + " ".join(counts[4:]))
     for s, (n, obj) in sorted(last.items(), key=lambda x: (len(x[0]), x[0])):
         if obj.get("withdrawn"):
             print(f"slot {s}: withdrawn (line {n})")
@@ -291,6 +319,8 @@ def cmd_find(keys, days):
             print(f"skipped {path}:{n}: {why}", file=sys.stderr)
         last, result_state, attached, _ = slot_state(lines)
         for n, obj in lines:
+            if obj["kind"] == "shown":  # says that an item was proposed, nothing about the item
+                continue
             tag = ""
             if obj["kind"] == "result":
                 choice = attached.get(n)
@@ -310,7 +340,126 @@ def cmd_find(keys, days):
     return 0
 
 
-USAGE = "usage: selection_journal.py check <journal> [--names <file>] | find <lecture_key>... --days <dir>"
+def exam_sends(path):
+    """The latest record of every exam send that left, from the attempt ledger (specs/edu-ops/send-attempts.md)."""
+    last = {}
+    for raw in Path(path).read_text(encoding="utf-8").split("\n"):
+        if raw.strip():
+            o = json.loads(raw)
+            last[o["attemptId"]] = o
+    # Step A of a paper only lists items under a reserved number: a run that ended there sent nothing.
+    return [o for o in last.values() if str(o.get("scopeKey", "")).startswith("exam-") and o["state"] != "absent" and o["step"] != "before_write"
+            and not (o["step"] == "write_dispatched" and o.get("examStep") == "A")]
+
+
+def cmd_session(path, days, attempts=None):
+    """Counts what one selection recorded; a field that is absent is unknown and never counts as passed."""
+    own = Path(path).resolve()
+    ref = f"{own.parent.name}/{own.name}"
+    try:
+        books = {f"{p.parent.name}/{p.name}": read_journal(p) for p in sorted(Path(days).glob("*/selection-*.jsonl"))}
+        sends = exam_sends(attempts) if attempts else []
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        print(f"a journal or the attempt ledger is unreadable: {getattr(e, 'strerror', None) or type(e).__name__}", file=sys.stderr)
+        return 2
+    if ref not in books or (Path(days) / ref).resolve() != own:
+        print("the journal is not a selection journal under the days directory", file=sys.stderr)
+        return 2
+    lines, refused = books[ref]
+    every = {f"{j}:{n}": o for j, (ls, _) in books.items() for n, o in ls}
+    earlier = {c: o for c, o in every.items() if c.rpartition(":")[0] != ref}
+    with_result = {}  # the place of a choice -> when its first current result was recorded
+    for j, (ls, _) in books.items():
+        _, state, attached, _ = slot_state(ls)
+        for n, st in state.items():
+            if st == "current":
+                with_result.setdefault(f"{j}:{attached[n][0]}", every[f"{j}:{n}"]["at"])
+
+    # The last line of an item in a slot counts; its cites and the teacher's requests add up over all of them.
+    shown, cites, asked = {}, {}, {}
+    for o in (o for _, o in lines if o["kind"] == "shown"):
+        s, k = str(o["slot"]), str(o["lecture_key"])
+        shown[s, k] = o
+        cites.setdefault((s, k), {}).update((c, o["at"]) for c in o.get("cites", []))
+        asked[s] = asked.get(s, 0) + ("asked" in o)
+    bare = 0
+    for s in asked:
+        keys = {k for t, k in shown if t == s}
+        reused = {c for k in keys for c in cites[s, k] if c in earlier and earlier[c]["kind"] == "unit" and str(earlier[c]["lecture_key"]) in keys}
+        units = [o for _, o in lines if o["kind"] == "unit" and str(o["lecture_key"]) in keys] + [earlier[c] for c in reused]
+        corpus = sum(1 for o in units if o["theory_sources"] != ["no_corpus_support"])
+        if len(keys) > 1:
+            bare += len(keys - {str(o["lecture_key"]) for o in units})
+        print(f"slot {s}: candidates {len(keys)}, units {len(units)} (corpus {corpus}, reused {len(reused)}), more evidence asked {asked[s]}")
+    last, _, _, _ = slot_state(lines)
+    unseen = sum(1 for s, (_, o) in last.items() if not o.get("withdrawn") and (s, str(o["lecture_key"])) not in shown)
+    dead = sum(1 for cs in cites.values() for c in cs if c not in every)
+
+    # The first line of an item in a slot is its proposal: showing it again later never makes a late read an early one.
+    turns = {}
+    for o in (o for _, o in lines if o["kind"] == "shown"):
+        turns.setdefault((str(o["slot"]), str(o["lecture_key"])), []).append(o)
+    unread = sum(1 for (s, k), ts in turns.items() if min(t["read_at"] for t in ts) > ts[0]["at"] or any(
+        e["kind"] == "issue" and str(e["lecture_key"]) == k and e["at"] <= ts[0]["at"] and c not in cites[s, k] for c, e in earlier.items()))
+    print(f"proposed items {len(shown)}, issue record read first {len(shown) - unread}")
+    issues = [o for _, o in lines if o["kind"] == "issue"]
+    missed = sum(1 for o in issues if o.get("found_by") == "teacher")
+    told = sum(1 for o in issues if o.get("found_by") == "agent" and "told_at" in o)
+    untold = len(issues) - missed - told
+    print(f"issues {len(issues)}: told to the teacher {told}, found by the teacher {missed}, unknown {untold}")
+
+    def passage(o):
+        return "" if o is None else str(o.get("examtext_key", ""))
+
+    in_set = {(k, passage(o)) for (_, k), o in shown.items()}
+    split = sum(1 for o in shown.values() if passage(o) != "0" and not (
+        passage(o) and o.get("passage_shown") and o.get("set_keys") and all((str(x), passage(o)) in in_set for x in o["set_keys"])))
+    by_key = {k: o for (_, k), o in shown.items()}
+    papers = {str(o["paper"]): o for _, o in lines if o["kind"] == "printed"}
+    torn = 0
+    for paper in papers.values():
+        keys, passages = {str(k) for k in paper["lecture_keys"]}, {str(p) for p in paper["passages"]}
+        for o in map(by_key.get, keys):
+            if passage(o) != "0" and not (passage(o) in passages and o.get("set_keys") and all(str(x) in keys for x in o["set_keys"])):
+                torn += 1
+    print(f"set items shown {sum(1 for o in shown.values() if passage(o) not in ('', '0'))}, split or unknown {split}; "
+          f"papers printed {len(papers)}, their items split or unknown {torn}")
+
+    writes = {o["plan"]: o for _, o in lines if o["kind"] == "write"}
+    outside = sum(1 for o in writes.values() if o["route"] not in ROUTES)
+    unapproved = sum(1 for o in writes.values() if o["approved_at"] > o["at"])
+    persisted = {o.get("reviewToken") for o in sends if o["state"] == "persisted"}
+    unverified = sum(1 for p, o in writes.items() if o["readback"] != "confirmed" or (attempts and o["route"] in EXAM_ROUTES and p not in persisted))
+    session_days = {own.parent.name} | {(datetime.strptime(o["at"], "%Y-%m-%dT%H:%M:%SZ") + timedelta(hours=9)).strftime("%Y%m%d")
+                                        for _, o in lines if o["kind"] in ("shown", "choice", "write")}
+    named = {o["plan"] for o in every.values() if o["kind"] == "write"}
+    unlisted = sum(1 for o in sends if str(o.get("day", "")).replace("-", "") in session_days and o.get("reviewToken") not in named)
+    print((f"writes {len(writes)}: outside the two routes {outside}, unapproved {unapproved}, unverified {unverified}" if writes else "writes: none recorded")
+          + (f"; exam sends in no journal {unlisted}" if attempts else "; attempt ledger not compared"))
+    cited = {c for cs in cites.values() for c, at in cs.items() if c in earlier and c in with_result and with_result[c] <= at}
+    print(f"earlier choices cited with their result {len(cited)}")
+
+    gaps = [(n, why) for n, why in (
+        (len(refused), "refused lines (run check)"),
+        (int(not shown), "no shown line, so nothing was measured"),
+        (unseen, "chosen items without a shown line"),
+        (bare, "compared candidates without a unit"),
+        (dead, "cites that name no accepted line"),
+        (unread, "proposed items whose issue record was not read first"),
+        (untold, "issues without who found them or when the teacher was told"),
+        (split, "items shown with a split or unknown set"),
+        (torn, "items printed with a split or unknown set"),
+        (outside, "writes outside Monthly Exam and DailyRecord"),
+        (unapproved, "writes not approved before they were sent"),
+        (unverified, "writes without a confirmed readback"),
+        (unlisted, "exam sends of these days in no journal")) if n]
+    for n, why in gaps:
+        print(f"gap: {n} {why}", file=sys.stderr)
+    return 1 if gaps else 0
+
+
+USAGE = ("usage: selection_journal.py check <journal> [--names <file>] | find <lecture_key>... --days <dir>"
+         " | session <journal> --days <dir> [--attempts <file>]")
 
 
 def main(argv):
@@ -318,6 +467,8 @@ def main(argv):
         return cmd_check(argv[1], argv[3] if len(argv) == 4 else None)
     if argv[:1] == ["find"] and len(argv) >= 4 and argv[-2] == "--days" and all(KEY.fullmatch(k) for k in argv[1:-2]):
         return cmd_find(list(dict.fromkeys(argv[1:-2])), argv[-1])
+    if argv[:1] == ["session"] and argv[2:3] == ["--days"] and (len(argv) == 4 or (len(argv) == 6 and argv[4] == "--attempts")):
+        return cmd_session(argv[1], argv[3], argv[5] if len(argv) == 6 else None)
     print(USAGE, file=sys.stderr)
     return 2
 

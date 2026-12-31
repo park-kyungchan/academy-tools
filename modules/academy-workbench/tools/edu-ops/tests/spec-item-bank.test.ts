@@ -10,7 +10,7 @@ import type {
 import { INVENTED_PAGE_PINS, selectedInputProgram, usageTabProgram } from '../../../../../apps/academy/dc-gang-a/tests/lms/inventedPagePrograms.ts';
 import { requestEffect } from '../../../../../apps/academy/dc-gang-a/src/lms/readModeGuard.ts';
 import { runCli, type CliRuntimeOverrides } from '../src/cli.ts';
-import { computeItemCardPreviews, computeItemCardUrl } from '../src/item-bank.ts';
+import { computeItemCardPreviews, computeItemCardUrl, setItemsOfPage } from '../src/item-bank.ts';
 import { EXIT_OK, EXIT_REFUSED } from '../src/types.ts';
 
 // All identities and payloads below are invented.
@@ -118,6 +118,85 @@ const tempStore = () => {
 };
 afterEach(() => {
   while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
+});
+
+// spec: specs/edu-ops/item-cache-and-routing.md#R23
+describe('edu_ops_item_cache_r23_list_names_split_sets', () => {
+  test('a set cut by the limit is named, live and from the cache', async () => {
+    const storeDir = tempStore();
+    const lms = fakeLms();
+    const row = (lecture_key: number, examtext_key: number) => ({
+      lecture_key, outer_lecture_key: `OUT-${lecture_key}`, pat_no: 23, pat_name: 'Pattern Alpha', unit_name: 'Synthetic Unit 1',
+      difficulty: '3', answer: '4', use_cnt: 5, obj_option: 'Y', sbj_option: 'N', des_option: 'D', examtext_key,
+    });
+    const rows = [row(900001, 5501), row(900003, 0), row(900002, 5501)];
+    const transport: SourceTransport = async (url, init) =>
+      new URL(url).searchParams.get('p_process') === 'GetExamList'
+        ? Response.json({ page: 1, total: 1, records: rows.length, rows })
+        : lms.transport(url, init);
+    const o: CliRuntimeOverrides = { storeDir, principal: PRINCIPAL, credential, transport };
+    const list = async (...args: string[]) => {
+      const res = await runCli(['item-bank', 'list', '--cl1', '3', '--cl2', '10', ...args, '--store-dir', storeDir], o);
+      expect(res.exitCode).toBe(EXIT_OK);
+      return JSON.parse(res.stdout).data;
+    };
+    const type = ['--cl3', '101', '--pat-no', '23'];
+    const cut = {
+      scope: 'page', sets: [{ examtextKey: '5501', lectureKeys: ['900001', '900002'], notShown: ['900002'] }],
+      splitSetItems: 1, passageUnknown: [],
+    };
+
+    expect((await list(...type, '--limit', '2')).setItems).toEqual(cut);
+    const requestsAfterFill = lms.requests.length;
+    expect((await list(...type, '--limit', '2')).setItems).toEqual(cut);
+    // Whole on this page is not whole: the set can go on on another page or under another type.
+    expect((await list(...type)).setItems).toEqual({
+      scope: 'page', sets: [{ examtextKey: '5501', lectureKeys: ['900001', '900002'], notShown: [] }],
+      splitSetItems: null, passageUnknown: [],
+    });
+
+    // The local slice keeps no passage key: unknown, never whole.
+    const local = (await list()).setItems;
+    expect(local.passageUnknown).toHaveLength(3);
+    expect(local.splitSetItems).toBeNull();
+
+    // A table names the same below its rows: live, from the cache and from the local slice.
+    const table = async (dir: string, ...args: string[]) => {
+      const res = await runCli(['item-bank', 'list', '--cl1', '3', '--cl2', '10', ...args, '--format', 'table', '--store-dir', dir], { ...o, storeDir: dir });
+      expect(res.exitCode).toBe(EXIT_OK);
+      const [rowsPart, notes] = res.stdout.split('\nsetItems:\n');
+      expect(rowsPart).toContain('| 900001 |');
+      return notes;
+    };
+    const cutNotes = Object.entries(cut).map(([field, value]) => `- ${field}: ${JSON.stringify(value)}\n`).join('');
+    expect(await table(storeDir, ...type, '--limit', '2')).toContain(cutNotes);
+    const localNotes = await table(storeDir);
+    expect(localNotes).toContain('- splitSetItems: null\n');
+    expect(localNotes).toContain(`- passageUnknown: ${JSON.stringify(local.passageUnknown)}\n`);
+    expect(lms.requests).toHaveLength(requestsAfterFill);
+    expect(await table(tempStore(), ...type, '--limit', '2')).toContain(cutNotes);
+    expect(lms.requests.length).toBeGreaterThan(requestsAfterFill);
+  });
+
+  test('a missing key is unknown, 0 is no set, an unshown set is left out', () => {
+    const item = (lectureKey: string, sourceFields?: Record<string, unknown>) => ({ lectureKey, sourceFields });
+    const a = item('900001', { examtext_key: '5501' });
+    const b = item('900002', { examtext_key: 5501 });
+    const plain = item('900003', { examtext_key: '0' });
+    expect(setItemsOfPage([], [])).toEqual({ scope: 'page', sets: [], splitSetItems: 0, passageUnknown: [] });
+    expect(setItemsOfPage([plain], [a, b, plain])).toEqual({ scope: 'page', sets: [], splitSetItems: 0, passageUnknown: [] });
+    // One set cut and one whole on the page: the cut is named, the count stays unknown.
+    const c = item('900005', { examtext_key: 5502 });
+    const mixed = setItemsOfPage([a, c], [a, b, c, plain]);
+    expect(mixed.sets.map((s) => s.notShown)).toEqual([['900002'], []]);
+    expect(mixed.splitSetItems).toBeNull();
+    for (const old of [item('900004'), item('900004', {}), item('900004', { examtext_key: null }), item('900004', { examtext_key: '' })]) {
+      const got = setItemsOfPage([a], [a, b, old]);
+      expect(got.passageUnknown).toEqual(['900004']);
+      expect(got.splitSetItems).toBeNull();
+      expect(got.sets).toEqual([{ examtextKey: '5501', lectureKeys: ['900001', '900002'], notShown: ['900002'] }]);
+    }
+  });
 });
 
 // spec: specs/edu-ops/cli-and-cache.md#R4

@@ -222,6 +222,22 @@ describe('send_attempts_r4_a_doubtful_read_settles_nothing', () => {
     await staysUncertain(fewer, 'paper_item_count_differs', 'paper');
   });
 
+  test('exam save: a paper with its name and no items is an empty shell; reconcile says so, writes nothing, and a second save is refused', async () => {
+    const shellNo = '6000001';
+    const p = await lost('exam save');
+    // The invented server reserves one fixed number; the record of the lost save gets the number of the case.
+    writeFileSync(ledgerPathOf(p.dir), records(p.dir).map((r) => JSON.stringify(r.testno ? { ...r, testno: shellNo } : r) + '\n').join(''));
+    change(p, { stagedItems: 0 });
+    const { paperName, sends } = readServer(p.dir);
+
+    const { data } = (await run(p.dir, p.reconcile, {}, LATER)).body;
+    expect(data).toMatchObject({ uncertainCount: 1, lmsWrites: 0, attempts: [{ state: 'uncertain', reason: 'empty_shell', serverKey: shellNo, shown: [{ paperNo: shellNo, itemCount: 0 }] }] });
+    expect(data.nextAction).toContain(`시험지 ${shellNo}번은 이름만 있고 문항이 하나도 없는 빈 시험지입니다.`);
+    expect(data.nextAction).toContain('아무것도 쓰지 않았습니다');
+    await staysUncertain(p, 'empty_shell', 'paper');
+    expect(readServer(p.dir)).toMatchObject({ paperName, sends, stagedItems: 0 });
+  });
+
   test('studyreport save: another report on the row, and a page of another day', async () => {
     const other = await JOBS['studyreport save']!.prepare(newDir());
     await runKilled(other.dir, other.save, 'before_readback');

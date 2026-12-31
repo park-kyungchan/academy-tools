@@ -129,7 +129,7 @@ test("R57 a reading keeps the form of an item and the number of the book it was 
 test("R32 a reading of the runner hands on the number of a book that was asked with; `read.student` says none", async () => {
   const store = seeded(), edition = (code: string, courseKey: string) => ({ code, courseKey, label: code, name: code, id: null, units: [], workbook: false, revision: "", curriculum: "", skipped: 0 });
   const results = new Results({
-    store: { get: (t, k) => store.get(t, k), fn: (f, a) => store.fn(f, a), batch: (b) => store.batch(b, SEED_TIME) }, now: () => Date.parse(SEED_TIME), log: () => {}, file: `${scratch("read")}/read.json`, quiet: () => Promise.resolve(),
+    store: { get: (t, k) => store.get(t, k), fn: (f, a) => store.fn(f, a), batch: (b) => store.batch(b, SEED_TIME), read: () => [] }, now: () => Date.parse(SEED_TIME), log: () => {}, file: `${scratch("read")}/read.json`, quiet: () => Promise.resolve(),
     books: { ofCourse: (c) => (c.courseKey === "900000001001" ? edition("ZZ01", c.courseKey) : edition("ZZ02", c.courseKey)), ofPaper: () => null },
     ask: (c) => Promise.resolve({ is: "ok", data: c.op === "read.student" ? { student: { studentName: null }, courses: [{ course_key: 900000001001, course_name: "a", book_no: 900000002001 }, { course_key: 900000001002, course_name: "b" }] } : c.op === "read.tests" ? { results: [] } : { sections: [] } }),
   });

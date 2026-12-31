@@ -45,6 +45,20 @@ def unit(key=900001, **kw):
     return line
 
 
+def shown(slot=1, key=900001, **kw):
+    line = {"kind": "shown", "at": "2026-02-01T09:00:00Z", "slot": slot, "lecture_key": key, "variant": "obj",
+            "read_at": "2026-02-01T08:50:00Z", "examtext_key": 0}
+    line.update(kw)
+    return line
+
+
+def write(plan="c" * 64, **kw):
+    line = {"kind": "write", "at": "2026-02-01T10:00:00Z", "route": "exam_save", "plan": plan, "request": REQ,
+            "approved_at": "2026-02-01T09:55:00Z", "readback": "confirmed"}
+    line.update(kw)
+    return line
+
+
 class Journal(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -268,6 +282,123 @@ class Journal(unittest.TestCase):
         self.assertTrue(all("900002" not in h.split(" ", 2)[-1].replace('"alternatives": [900002]', "") for h in hits))
         self.assertIn("20260201/selection-clinic-feb.jsonl:2 current", hits[-1])
         self.assertIn(":3 current ", "\n".join(hits))
+
+    def session(self, lines, *args, **kw):
+        path = self.journal(lines, day="20260201", name="selection-clinic-feb.jsonl", **kw)
+        return self.run_tool("session", path, "--days", self.root / "days", *args)
+
+    # spec: specs/item-selection/journal.md#R1, #R2, #R5
+    def test_session_counts_units_reads_and_cited_results(self):
+        old = "20260105/selection-monthly-2026-01-g3.jsonl:"
+        self.journal([unit(), choice(), result(), issue()])
+        new = [unit(900002, theory_sources=["corpus/division.md:10-20"]),
+               shown(cites=[old + "1", old + "2", old + "4"]), shown(key=900002), shown(asked=True),
+               shown(slot=2, cites=[old + "1", old + "4"]), choice(at="2026-02-01T09:10:00Z"),
+               issue(900002, found_by="agent", told_at="2026-02-01T09:00:00Z"), issue(900002, found_by="teacher")]
+        code, out, err = self.session(new)
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("slot 1: candidates 2, units 2 (corpus 1, reused 1), more evidence asked 1", out)
+        self.assertIn("slot 2: candidates 1, units 1 (corpus 0, reused 1), more evidence asked 0", out)
+        self.assertIn("proposed items 3, issue record read first 3", out)
+        self.assertIn("issues 2: told to the teacher 1, found by the teacher 1, unknown 0", out)
+        self.assertIn("earlier choices cited with their result 1", out)
+        _, found, _ = self.run_tool("find", 900002, "--days", self.root / "days")
+        self.assertNotIn('"kind": "shown"', found)
+        # The earlier issue is not cited, a cite names no line, an old issue line lacks the new fields, a candidate has no unit.
+        code, out, err = self.session([shown(cites=[old + "99"]), shown(key=900002), issue(900002), choice(slot=3)])
+        self.assertEqual(code, 1)
+        for gap in ("1 proposed items whose issue record was not read first", "1 cites that name no accepted line",
+                    "1 issues without who found them or when the teacher was told", "2 compared candidates without a unit",
+                    "1 chosen items without a shown line"):
+            self.assertIn("gap: " + gap, err)
+        self.assertIn("earlier choices cited with their result 0", out)
+        code, _, err = self.session([], raw="")
+        self.assertEqual(code, 1)
+        self.assertIn("nothing was measured", err)
+        code, _, err = self.session([], raw=json.dumps(shown(slot=9, key=900009)) + "\n" + '{"kind": "sho')
+        self.assertEqual(code, 1)
+        self.assertIn("gap: 1 refused lines", err)
+
+    # spec: specs/item-selection/journal.md#R2
+    def test_showing_an_item_again_does_not_hide_a_late_read(self):
+        self.journal([issue()])
+        late = {"read_at": "2026-02-01T09:05:00Z", "cites": ["20260105/selection-monthly-2026-01-g3.jsonl:1"]}
+        code, out, err = self.session([shown(**late), shown(at="2026-02-01T09:20:00Z", asked=True, **late)])
+        self.assertEqual(code, 1)
+        self.assertIn("proposed items 1, issue record read first 0", out)
+        self.assertIn("gap: 1 proposed items whose issue record was not read first", err)
+
+    # spec: specs/item-selection/journal.md#R3
+    def test_session_counts_split_set_items(self):
+        whole = {"examtext_key": 77, "passage_shown": True, "set_keys": [900001, 900002]}
+        pair = [shown(slot=1, **whole), shown(slot=2, key=900002, **whole)]
+        paper = {"kind": "printed", "at": "2026-02-01T11:00:00Z", "paper": 7000001, "lecture_keys": [900001, 900002], "passages": [77]}
+        code, out, err = self.session(pair + [paper])
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("set items shown 2, split or unknown 0; papers printed 1, their items split or unknown 0", out)
+        unknown = {k: v for k, v in shown().items() if k != "examtext_key"}
+        no_passage = {k: v for k, v in pair[0].items() if k != "passage_shown"}
+        for lines in ([pair[0]], [no_passage, pair[1]], [unknown]):
+            code, _, err = self.session(lines)
+            self.assertEqual(code, 1)
+            self.assertIn("gap: 1 items shown with a split or unknown set", err)
+        for bad, n in ({**paper, "passages": []}, 2), ({**paper, "lecture_keys": [900001]}, 1), ({**paper, "lecture_keys": [900001, 900002, 900003]}, 1):
+            code, _, err = self.session(pair + [bad])
+            self.assertEqual(code, 1)
+            self.assertIn(f"gap: {n} items printed with a split or unknown set", err)
+        self.assertEqual(self.session(pair + [{**paper, "passages": []}, paper])[0], 0)
+
+    # spec: specs/item-selection/journal.md#R4
+    def test_session_counts_unapproved_unverified_and_foreign_writes(self):
+        code, out, _ = self.session([shown()])
+        self.assertEqual(code, 0)
+        self.assertIn("writes: none recorded; attempt ledger not compared", out)
+        self.assertEqual(self.session([shown(), write(readback="uncertain"), write()])[0], 0)
+        for bad, gap in ((write(route="clinic_save"), "writes outside Monthly Exam and DailyRecord"),
+                         (write(approved_at="2026-02-01T10:00:01Z"), "writes not approved before they were sent"),
+                         (write(readback="uncertain"), "writes without a confirmed readback")):
+            code, _, err = self.session([shown(), bad])
+            self.assertEqual(code, 1)
+            self.assertIn(f"gap: 1 {gap}", err)
+        code, _, err = self.session([shown(), {k: v for k, v in write().items() if k != "request"}])
+        self.assertEqual(code, 1)
+        self.assertIn("gap: 1 refused lines", err)
+        ledger = self.root / "attempts.jsonl"
+        sent = {"kind": "attempt", "attemptId": "a1", "scopeKey": "exam-save:1", "reviewToken": "c" * 64, "day": "2026-02-01",
+                "step": "write_dispatched", "state": "open"}
+        done = {**sent, "step": "reconciled", "state": "persisted"}
+        never = {**sent, "attemptId": "a2", "reviewToken": "d" * 64, "step": "reconciled", "state": "absent"}
+        ledger.write_text("".join(json.dumps(x) + "\n" for x in (sent, done, never)), encoding="utf-8")
+        code, out, err = self.session([shown(), write()], "--attempts", ledger)
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("writes 1: outside the two routes 0, unapproved 0, unverified 0; exam sends in no journal 0", out)
+        code, _, err = self.session([shown()], "--attempts", ledger)
+        self.assertEqual(code, 1)
+        self.assertIn("gap: 1 exam sends of these days in no journal", err)
+        ledger.write_text(json.dumps(sent) + "\n", encoding="utf-8")
+        code, _, err = self.session([shown(), write()], "--attempts", ledger)
+        self.assertEqual(code, 1)
+        self.assertIn("gap: 1 writes without a confirmed readback", err)
+        ledger.write_text('{"kind": "att', encoding="utf-8")
+        code, _, err = self.session([shown(), write()], "--attempts", ledger)
+        self.assertEqual(code, 2)
+        self.assertNotIn("Traceback", err)
+
+    # spec: specs/item-selection/journal.md#R5
+    def test_result_from_the_teachers_marking(self):
+        marked = {k: v for k, v in result(source="marking 20260119").items() if k != "paper"}
+        code, out, err = self.run_tool("check", self.journal([choice(), marked]))
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("slot 1: 900001 obj (line 1; results 1)", out)
+        no_paper = {k: v for k, v in result().items() if k != "paper"}
+        path = self.journal([{**marked, "total": 10}, {**marked, "wrong_student_keys": [5001, "5001"]}, no_paper,
+                             issue(source="marking 20260119")])
+        code, _, err = self.run_tool("check", path)
+        self.assertEqual(code, 1)
+        for n, why in ((1, "result: correct and wrong_student_keys do not add up to total"),
+                       (2, "result: correct and wrong_student_keys do not add up to total"),
+                       (3, "result: missing field paper"), (4, "issue: field source is out of its form or bound")):
+            self.assertIn(f"refused line {n}: {why}", err)
 
     def test_usage(self):
         self.assertEqual(self.run_tool("find", "x", "--days", self.root)[0], 2)

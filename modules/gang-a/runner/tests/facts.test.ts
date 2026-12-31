@@ -25,8 +25,9 @@ setDefaultTimeout(120_000);
 afterAll(sweep);
 function door(r = new Rig(), more: { busy?: string; addresses?: Record<string, string>; /** The items of a paper are known to the LMS alone. */ bare?: boolean } = {}) {
   const files = new Files(scratch("plans"), join(scratch("state"), "files")), socket = join(scratch("sock"), "s"), asked: string[] = [], log: string[] = [], turns = new Turns();
+  const get = (t: string, k: string) => { const o = r.store.get(t, k); return o && t === "paper" && more.bare ? { ...o, props: { ...o.props, items: [] } } : o; };
   const facts = new Facts({
-    store: { batch: (b) => r.store.batch(b, r.time()), get: (t, k) => { const o = r.store.get(t, k); return o && t === "paper" && more.bare ? { ...o, props: { ...o.props, items: [] } } : o; }, fn: (n, a) => r.store.fn(n, a), corrected: () => false, knows: () => true, any: () => true }, files, turns, says: new Says(), log: (w, s) => { log.push(JSON.stringify([w, s])); }, now: () => Date.now(), addresses: more.addresses ?? r.settings, prints: () => new Set(more.busy ? [more.busy] : []), results: join(scratch("results"), "r"), quiet: () => Promise.resolve(),
+    store: { batch: (b) => r.store.batch(b, r.time()), get, fn: (n, a) => r.store.fn(n, a), read: (reads) => reads.map((x) => ({ ok: true, value: x.op === "get" ? get(x.type, x.key) : r.store.fn(x.name, x.parameters) })), corrected: () => false, knows: () => true, any: () => true }, files, turns, says: new Says(), log: (w, s) => { log.push(JSON.stringify([w, s])); }, now: () => Date.now(), addresses: more.addresses ?? r.settings, prints: () => new Set(more.busy ? [more.busy] : []), results: join(scratch("results"), "r"), quiet: () => Promise.resolve(),
     run: (_p, argv) => { asked.push(argv.slice(0, 2).join(" ")); return Promise.resolve({ ...answer(argv, r.world, modes(r.mode)), stderr: "" }); },
   });
   const open = listen(facts, socket, () => {});

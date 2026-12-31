@@ -23,6 +23,10 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 type Test = fn();
 
 fn main() {
+    // The check of a request asks the work store with an environment of its own, without MODE.
+    if std::env::args().nth(1).as_deref() == Some("--sql-store") {
+        work_request_stub();
+    }
     if let Some(dir) = std::env::var_os(MODE) {
         stand_in(Path::new(&dir));
     }
@@ -465,6 +469,41 @@ fn describe_schema(dir: &Path) -> ! {
         .write_all(answer.to_string().as_bytes())
         .unwrap();
     std::process::exit(if answer["status"] == "refused" { 2 } else { 0 });
+}
+
+/// Answer `ont --sql-store <work> get` for `teacher_confirmed` request provenance
+/// apart from the academy_memory queue and count, returning a settled current order.
+fn work_request_stub() -> ! {
+    let mut input = Vec::new();
+    std::io::stdin().read_to_end(&mut input).unwrap();
+    let request: Value = serde_json::from_slice(&input).unwrap_or(Value::Null);
+    let key = request
+        .pointer("/id/native_key")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let answer = json!({
+        "status": "ok",
+        "result": {
+            "objects": [{
+                "head": format!("{key}#0"),
+                "observations": [{
+                    "revision": format!("{key}#0"),
+                    "change": "observation",
+                    "fields": {
+                        "status": {"kind": "value", "value": "current"},
+                        "route": {"kind": "value", "value": "intent"},
+                        "kind": {"kind": "value", "value": "order"},
+                        "words": {"kind": "value", "value": "invented teacher order"},
+                        "words_verified": {"kind": "value", "value": true}
+                    }
+                }]
+            }]
+        }
+    });
+    std::io::stdout()
+        .write_all(answer.to_string().as_bytes())
+        .unwrap();
+    std::process::exit(0);
 }
 
 // ---------------------------------------------------------------- fake store
@@ -1005,7 +1044,11 @@ impl Stage {
         self.run_with(&self.engine, args)
     }
     fn run_with(&self, engine: &Path, args: &[&str]) -> Out {
-        let out = Command::new(BIN)
+        let mut cmd = Command::new(BIN);
+        if args.first() == Some(&"grade") {
+            cmd.arg("--store").arg(&self.dir);
+        }
+        let out = cmd
             .args(args)
             .env("EDU_ONT_BIN", engine)
             .env(MODE, &self.dir)
@@ -1020,7 +1063,11 @@ impl Stage {
         }
     }
     fn run_with_session(&self, session: &str, args: &[&str]) -> Out {
-        let out = Command::new(BIN)
+        let mut cmd = Command::new(BIN);
+        if args.first() == Some(&"grade") {
+            cmd.arg("--store").arg(&self.dir);
+        }
+        let out = cmd
             .args(args)
             .env("EDU_ONT_BIN", &self.engine)
             .env(MODE, &self.dir)

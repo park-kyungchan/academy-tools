@@ -101,6 +101,15 @@ export class House {
       },
       get(type, key) { here(); return h.store.get(type, key); },
       fn(name, args) { here(); const a = h.store.fn(name, args); return name === "sql_effects_open" ? (a as { key: string }[]).filter((e) => ![...h.hides].some((t) => effectKey(t) === e.key)) : a; },
+      read(reads) {
+        return reads.map((r) => {
+          try {
+            return { ok: true, value: r.op === "get" ? this.get(r.type, r.key) : this.fn(r.name, r.parameters) };
+          } catch (e) {
+            return { ok: false, error: e instanceof Error ? e : new Error(String(e)) };
+          }
+        });
+      },
       corrected(d) { here(); return h.store.corrected(d); },
       knows(tap) { here(); return h.kept.some(([b]) => b.request_id === tap); },
       any(type) { here(); return h.store.keys(type).length > 0; },

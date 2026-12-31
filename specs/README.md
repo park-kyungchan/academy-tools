@@ -9,10 +9,12 @@ type or module is a rule.
 | Specification | Contract of |
 | --- | --- |
 | [check.md](check.md) | The repository's check `./check`: its modes, the parts each runs, its lines, skips and package cache |
+| [item-selection/journal.md](item-selection/journal.md) | The report `selection_journal.py session` on one item selection, and the journal lines it counts |
 | [edu/lesson.md](edu/lesson.md) | The lesson command `edu lesson` (crate `crates/edu`) |
 | [host/install-record.md](host/install-record.md) | The record the host installers `scripts/deliver-host.sh` and `install-worker.sh` append for each installation, and their `--status` |
 | [academy-memory/inquiry.md](academy-memory/inquiry.md) | The `academy_memory` version 4 schema and `edu-academy-memory` CLI contract: `inquiry` lifecycle, reminder kinds, `brief` open inquiries, `scan` and PII guard, `EDU_ACADEMY_SESSION`, `sql_student_brief` `open_inquiries`, and host install rollback |
 | [academy-memory/grade.md](academy-memory/grade.md) | `[draft]` The `academy_memory` version 5 grades: `assessment_grade` with the server score and the teacher's final score, `sql_student_grades`, `edu-academy-memory grade`, `brief` `## grades`, `due` written grading, and the lesson-skill rule |
+| [academy-memory/request-provenance.md](academy-memory/request-provenance.md) | The check that a `teacher_confirmed` grade or item tag cites a current request of the teacher |
 | [edu-ops/cli-and-cache.md](edu-ops/cli-and-cache.md) | `[draft]` The CLI-agnostic `edu-ops` surface, `uid 10000` isolation, 3-Tier incremental `academy_read` v3 cache, and read-only `item-bank` commands |
 | [edu-ops/item-cache-and-routing.md](edu-ops/item-cache-and-routing.md) | P0 local `item_card` PNG persistence, `429`/`5xx` vision retry and partial success, `item_tag` rule/reviewed taxonomy, `migrate-legacy`, tag-filtered `item-bank find`, and `item-bank eval` |
 | [edu-ops/dailyrecord-g3.md](edu-ops/dailyrecord-g3.md) | `[draft]` Gate G3 of the lesson run: `edu-ops dailyrecord draft\|check\|apply\|reconcile` with deterministic validators, single-use approvals, and legacy workflow store compatibility |

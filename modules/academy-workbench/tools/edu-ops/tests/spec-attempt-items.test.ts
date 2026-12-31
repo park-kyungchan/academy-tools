@@ -10,12 +10,13 @@ import type {
 } from '../../../../../apps/academy/dc-gang-a/src/lms/academyHttpClient.ts';
 import {
   buildAttemptFromTestingDetail,
+  compareResult,
   correlateBatchStudyResults,
   countPaperTypesForTestingDetail,
 } from '../src/attempt-items.ts';
 import { AcademyReadCache } from '../src/cache.ts';
 import { assessmentItemDetail, runCli, type CliRuntimeOverrides } from '../src/cli.ts';
-import { EXIT_OK, EXIT_REFUSED } from '../src/types.ts';
+import { EXIT_OK, EXIT_REFUSED, EXIT_UNAVAILABLE } from '../src/types.ts';
 
 // Strictly synthetic/invented values; zero real student PII, zero credentials, zero network.
 const PRINCIPAL: AcademyPrincipal = {
@@ -875,6 +876,67 @@ describe('edu_ops_r3b_r6a_item_level_attempt_results_and_audit_tables', () => {
     expect(readFileSync(target, 'utf8')).toBe('keep');
     const noDir = await runCli(['textbook-results', '77001', '--out', join(storeDir, 'missing', 'x.json'), '--store-dir', storeDir], o);
     expect(JSON.parse(noDir.stdout).reasonCode).toBe('output_path_invalid');
+  });
+
+  // spec: specs/edu-ops/cli-and-cache.md#R3h
+  test('edu_ops_r3h_saved_result_equals_the_teachers_marks: a live read is compared with the marks given; a difference names its items, and no items is never the same', async () => {
+    const storeDir = makeStore();
+    const { transport, calls } = createSyntheticAuditLms({ emptyDetailTestingNo: '71002' });
+    const o: CliRuntimeOverrides = { storeDir, principal: PRINCIPAL, credential, transport, now: () => Date.parse('2026-10-16T03:00:00Z') };
+    const run = async (testingNo: string, extra: string[]) => {
+      const res = await runCli(
+        ['assessments', '77001', '--since', '2026-10-01', '--end-date', '2026-10-16', '--testing-no', testingNo, ...extra, '--store-dir', storeDir],
+        o,
+      );
+      return { exitCode: res.exitCode, json: JSON.parse(res.stdout) };
+    };
+
+    // The attempt is in the cache and young, yet the check reads the LMS again.
+    await run('71001', []);
+    const before = calls.length;
+    const same = await run('71001', ['--expect-wrong', '4, 2', '--expect-correct', '2', '--expect-score', '50']);
+    expect(same.exitCode).toBe(EXIT_OK);
+    expect(same.json.data.resultCheck).toMatchObject({
+      status: 'same',
+      differs: [],
+      actual: { wrongOrdinals: [2, 4], correctCount: 2, score: 50, itemCount: 4 },
+    });
+    expect(calls.length).toBeGreaterThan(before);
+
+    // One number altered: both sides of the difference are named.
+    const altered = await run('71001', ['--expect-wrong', '2,3', '--expect-correct', '2']);
+    expect(altered.exitCode).toBe(EXIT_REFUSED);
+    expect(altered.json.reasonCode).toBe('result_differs');
+    expect(altered.json.data.resultCheck).toMatchObject({ differs: ['wrong_ordinals'], notWrongOnServer: [3], wrongOnlyOnServer: [4] });
+    const score = await run('71001', ['--expect-wrong', '2,4', '--expect-correct', '2', '--expect-score', '62']);
+    expect(score.exitCode).toBe(EXIT_REFUSED);
+    expect(score.json.data.resultCheck.differs).toEqual(['score']);
+
+    // An item without a mark is named even when both counts agree.
+    const unmarked = await run('71003', ['--expect-wrong', 'none', '--expect-correct', '1']);
+    expect(unmarked.exitCode).toBe(EXIT_REFUSED);
+    expect(unmarked.json.data.resultCheck).toMatchObject({ differs: ['unmarked'], unmarked: [2] });
+
+    // The LMS answers no items: not confirmed.
+    const empty = await run('71002', ['--expect-wrong', 'none', '--expect-correct', '0']);
+    expect(empty.exitCode).toBe(EXIT_UNAVAILABLE);
+    expect(empty.json.reasonCode).toBe('result_unreadable');
+    expect(compareResult({ wrongOrdinals: [], correctCount: 0 }, null).status).toBe('unreadable');
+
+    // Everything that cannot be a check is refused before any request.
+    const sent = calls.length;
+    for (const [extra, reason] of [
+      [['--expect-wrong', '2,4'], 'expected_result_incomplete'],
+      [['--expect-correct', '2'], 'expected_result_incomplete'],
+      [['--expect-wrong', '', '--expect-correct', '2'], 'expect_wrong_invalid'],
+      [['--expect-wrong', '2,2', '--expect-correct', '2'], 'expect_wrong_invalid'],
+      [['--expect-wrong', '2,4', '--expect-correct', '2', '--expect-score', 'A'], 'expect_score_invalid'],
+      [['--expect-wrong', '2,4', '--expect-correct', '2', '--cache-only'], 'expected_result_reads_live'],
+    ] as Array<[string[], string]>) {
+      const bad = await run('71001', extra);
+      expect({ extra, exitCode: bad.exitCode, reason: bad.json.reasonCode }).toEqual({ extra, exitCode: EXIT_REFUSED, reason });
+    }
+    expect(calls.length).toBe(sent);
   });
 
   test('edu_ops_r6a_item_label_audit_tables_additive: retroactive Tier 0 enrichment (pat_no, max_score, has_item_text), no row duplication, and legacy poison-row protection', () => {

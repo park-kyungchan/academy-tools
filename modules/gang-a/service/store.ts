@@ -7,6 +7,7 @@ import { setPriority } from "node:os";
 import { canonical } from "../contract/canonical.ts";
 import { NAMESPACE, type StoreRef } from "../contract/keys.ts";
 import type { Batch, BatchAnswer, StoredObject } from "../contract/store/memory.ts";
+import { CLINIC_SOURCES, clinicSources } from "./clinic-sources.ts";
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- answers of another program
 
@@ -86,6 +87,8 @@ export class OntStore implements Store {
   /** Invalidated when `authorization_revision` changes on any ok response. */
   #authRev: number | null = null;
   #readable: Promise<Set<string>> | null = null;
+  /** The last answer that was put together in parts; good until somebody writes. `waits`: it stands back for others as long as it is being read. */
+  #inParts: { of: string; rows: Promise<unknown>; waits: boolean } | null = null;
   constructor(readonly o: OntOptions) {}
 
   async #call(argv: string[], request: unknown, standsBack = false): Promise<Any> {
@@ -154,9 +157,24 @@ export class OntStore implements Store {
     if ((r.status !== undefined && r.status !== "ok") || !("answer" in r)) throw new StoreRefused(`${name}: ${r.code ?? r.status}`);
     return r.answer;
   }
+  /** As `#readFn`; the wrong answers of a pupil who has too many of them for one answer come in parts. */
+  async #answerOf(name: string, parameters: Record<string, unknown>, r: Any, press: boolean): Promise<unknown> {
+    if (r.code !== "function_answer_too_large" || name !== CLINIC_SOURCES) return this.#readFn(name, r);
+    const student = String(parameters["student"]), of = `${await this.lastSeq(press)}|${student}`;
+    // His press joins no reading that stands back: it would wait behind the board with it.
+    if (this.#inParts?.of !== of || (press && this.#inParts.waits)) {
+      const mine = { of, waits: !press, rows: clinicSources({
+        namingWhole: (type, member, to) => this.namingWhole(type, member, to, 1000, press),
+        gets: async (ids) => (await this.read(ids.map(({ type, key }) => ({ op: "get" as const, type, key })), press)).map((a) => { if (!a.ok) throw a.error; return a.value as StoredObject | null; }),
+      }, student) };
+      this.#inParts = mine;
+      mine.rows.then(() => { mine.waits = false; }, () => { if (this.#inParts === mine) this.#inParts = null; });
+    }
+    return (await this.#inParts.rows) ?? this.#readFn(name, r);
+  }
   async fn(name: string, parameters: Record<string, unknown>, press = false): Promise<unknown> {
     const r = await (press ? this.#call(["fn", name], { parameters }) : this.#read(["fn", name], { parameters }));
-    return this.#readFn(name, r);
+    return this.#answerOf(name, parameters, r, press);
   }
   async read(reads: readonly StoreRead[], press = false): Promise<readonly StoreReadAnswer[]> {
     if (reads.length === 0) return [];
@@ -243,7 +261,7 @@ export class OntStore implements Store {
       if (notAsked(item)) continue;
       try {
         const checked = this.#checkAnswer(item?.answer, typeof item?.exit === "number" ? item.exit : null);
-        const value = one.op === "get" ? await this.#readObject(one.type, one.key, checked) : this.#readFn(one.name, checked);
+        const value = one.op === "get" ? await this.#readObject(one.type, one.key, checked) : await this.#answerOf(one.name, one.parameters, checked, press);
         into.set(readKey(one), { ok: true, value });
       } catch (error) {
         into.set(readKey(one), { ok: false, error });
@@ -335,19 +353,20 @@ export class OntStore implements Store {
     if (r.status !== "ok") throw new StoreRefused(`search: ${r.code ?? r.status}`);
     return r.result.objects.map((o: Any) => objectOf(o.id.native_key, o.head));
   }
-  async namingWhole(type: string, member: string, to: StoreRef, limit = 1000): Promise<{ objects: StoredObject[]; whole: boolean }> {
+  async namingWhole(type: string, member: string, to: StoreRef, limit = 1000, press = false): Promise<{ objects: StoredObject[]; whole: boolean }> {
     const objects: StoredObject[] = [];
     // One answer holds 1000 at most: the rest is asked for, so that a pupil who worked much is not the one of whom something is missing.
     for (let page = 0, continuation: string | undefined; ; ) {
-      const r = await this.#read(["search"], { object_type: type, where: { eq: [member, to] }, limit, ...(continuation ? { continuation } : {}) });
+      const ask = { object_type: type, where: { eq: [member, to] }, limit, ...(continuation ? { continuation } : {}) };
+      const r = await (press ? this.#call(["search"], ask) : this.#read(["search"], ask));
       if (r.status !== "ok") throw new StoreRefused(`search: ${r.code ?? r.status}`);
       objects.push(...r.result.objects.map((o: Any) => objectOf(o.id.native_key, o.head)));
       continuation = r.result.continuation ?? undefined;
       if (!continuation || ++page === PAGES) return { objects, whole: !continuation };
     }
   }
-  async lastSeq(): Promise<number> {
-    const r = await this.#call(["log"], { domain: DOMAIN, head_seq: true, limit: 1 });
+  async lastSeq(press = true): Promise<number> {
+    const ask = { domain: DOMAIN, head_seq: true, limit: 1 }, r = await (press ? this.#call(["log"], ask) : this.#read(["log"], ask));
     if (r.status !== "ok" || typeof r.result?.head_seq !== "number") throw new StoreRefused(`log: ${r.code ?? "no head_seq for this role"}`);
     return r.result.head_seq;
   }

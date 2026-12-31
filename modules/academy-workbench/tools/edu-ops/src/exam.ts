@@ -37,7 +37,7 @@ import {
   type SaveMonthlyExamPaperResult,
   type WrongHistoryEntry,
 } from '../../../../../apps/academy/dc-gang-a/src/lms/monthlyExamCuration.ts';
-import { beginSend, hearingTransport, reconcileSends, sameSendTarget, type SendAttempt, type SendAttemptView } from './attempt-ledger.ts';
+import { beginSend, hearingTransport, reconcileSends, sameSendTarget, type ReconciledAttempt, type SendAttempt, type SendAttemptView } from './attempt-ledger.ts';
 import { examTargetOf, madeByAnotherPlan, observeExam, onConfirmedExam, recordAssign, recordPaperSave, type ExamPlanLike } from './exam-attempt.ts';
 import { withReadOnlyLmsClient, type ReaderRuntime } from './readers.ts';
 import {
@@ -956,6 +956,10 @@ function examOfPlan(rt: ExamCommandRuntime, planPath: string, checked: readonly 
   return refuse('invalid_input', 'exam_plan_invalid', checked, 'Pass the plan file of exam save, exam pool-save or exam assign (--dry-run --plan-out <file>).');
 }
 
+/** What the teacher is told of a paper that has its name and no items, before anything else is written. */
+const emptyShellLine = (paperNo: string): string =>
+  `시험지 ${paperNo}번은 이름만 있고 문항이 하나도 없는 빈 시험지입니다. 지금은 읽기만 했고 아무것도 쓰지 않았습니다. 선생님이 확인하시기 전에는 다시 저장하지 않습니다.`;
+
 const EXAM_SEND_TOOLS: ReadonlySet<string> = new Set([SEND_LEDGER_TOOLS.examSave, SEND_LEDGER_TOOLS.examPool, SEND_LEDGER_TOOLS.examAssign]);
 
 /**
@@ -973,7 +977,7 @@ export async function runExamReconcile(
     const now = rt.now ?? Date.now;
     const exam = input.planPath ? examOfPlan(rt, input.planPath, checked) : null;
     const target = exam ? examTargetOf(exam, seoulDateString(now())) : null;
-    return await reconcileSends(
+    const answer = await reconcileSends(
       { ledgerPath: rt.attemptLedgerPath, now },
       {
         checked,
@@ -991,6 +995,8 @@ export async function runExamReconcile(
         command: `edu-ops exam reconcile${input.planPath ? ' --plan ' + input.planPath : input.planLost ? ' --plan-lost' : ''}`,
       },
     );
+    const shell = (answer.attempts as ReconciledAttempt[]).find((a) => a.reason === 'empty_shell');
+    return shell?.serverKey ? { ...answer, nextAction: `${emptyShellLine(shell.serverKey)} ${answer.nextAction}` } : answer;
   } catch (error) {
     mapExamRefusal(error, checked);
   }

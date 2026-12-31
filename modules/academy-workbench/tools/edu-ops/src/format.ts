@@ -122,6 +122,11 @@ export function formatCliOutput(result: CliResult, format: OutputFormat): string
       lines.push('\nitemDetail:\n', renderMarkdownTable(detailRows));
     }
     if (result.command === 'item-bank find') lines.push(...itemFindNotes(result.data));
+    // The sets that a filter or a limit cut, and what is not known of them (R23): whole, with `null` as null.
+    const { setItems } = result.data as Record<string, unknown>;
+    if (result.command === 'item-bank list' && setItems) {
+      lines.push('\nsetItems:\n', renderWholeFields(setItems as Record<string, unknown>));
+    }
     if (result.command === 'dailyrecord get') {
       const memo = (result.data as Record<string, unknown>).studentMemo;
       if (memo !== null && typeof memo === 'object' && !Array.isArray(memo) && typeof (memo as Record<string, unknown>).state === 'string') {

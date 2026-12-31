@@ -15,6 +15,11 @@ import type { AcademyReadCache, ItemTagRow, ItemTagStatus } from './cache.ts';
 import { computeItemCardUrl, ITEM_CARD_TYPES, type ItemCardType } from './item-bank.ts';
 import { resolveCanonicalCardState } from './item-card.ts';
 import { sanitizeCachedRecord, type ItemTextRecord } from './item-text.ts';
+import {
+  VERIFIED_PROOF_ENV,
+  verifyWorkerProofFile,
+  type ProofVerifyOptions,
+} from './request-provenance.ts';
 import { refuse, type CacheMeta } from './types.ts';
 
 /**
@@ -330,6 +335,8 @@ export function setItemTag(
     evidence: string;
     cardSha256?: string;
     request?: string;
+    verifiedProofPath?: string;
+    proofVerifyOptions?: ProofVerifyOptions;
     nowMs?: number;
   },
 ): { data: Record<string, unknown>; cache: CacheMeta } {
@@ -349,13 +356,23 @@ export function setItemTag(
       'status=rule is reserved for the deterministic rule parser (item-bank tag recompute-rules).',
     );
   }
-  if (input.status === 'teacher_confirmed' && (!input.request || !input.request.trim())) {
-    refuse(
-      'invalid_input',
-      'request_required',
-      ['request'],
-      'status=teacher_confirmed requires --request <id> referencing the teacher decision.',
-    );
+  let verificationMode: 'settled' | 'transcript_matched' | undefined;
+  if (input.status === 'teacher_confirmed') {
+    const reqKey = input.request?.trim() ?? '';
+    if (!reqKey) {
+      refuse(
+        'invalid_input',
+        'request_required',
+        ['request'],
+        'status=teacher_confirmed requires --request <id> referencing the teacher decision.',
+      );
+    }
+    // Root checked the request before it launched this worker (delegate.ts) and says so in a file of its own;
+    // the variable only names that file, so the worker cannot say it for itself.
+    verificationMode = verifyWorkerProofFile(input.verifiedProofPath ?? process.env[VERIFIED_PROOF_ENV], reqKey, {
+      ...input.proofVerifyOptions,
+      nowMs: input.nowMs ?? Date.now(),
+    }).verificationMode;
   }
   const method = input.method.trim();
   if (!method || method.length > 64) {
@@ -426,6 +443,7 @@ export function setItemTag(
   return {
     data: {
       ...row,
+      ...(verificationMode ? { verificationMode } : {}),
       nameScanCoverage: scan.coverage,
     },
     cache: {

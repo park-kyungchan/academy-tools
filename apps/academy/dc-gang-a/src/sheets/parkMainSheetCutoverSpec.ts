@@ -47,7 +47,7 @@ export const parkMainSheetCutoverSpec = {
   status: 'review_only_no_sheet_write',
   dataClassification: 'synthetic_student_layout_only',
   target: {
-    workbookTitle: '대치강아 학생진도현황',
+    workbookTitle: '가상학원 학생진도현황',
     tabTitle: '홍길동',
     sheetId: 1000000001,
     sourceTabTitle: '김가상',

@@ -23,6 +23,8 @@ struct Scratch {
     dir: PathBuf,
     store: PathBuf,
     engine: String,
+    /// `engine`, and before it the answer of a work store that holds every request.
+    command: PathBuf,
 }
 
 struct Out {
@@ -44,6 +46,23 @@ impl Out {
         let line: Value = serde_json::from_str(self.stderr.trim()).unwrap();
         line["error"]["code"].as_str().unwrap().to_owned()
     }
+}
+
+/// A stand-in that answers `--sql-store <work> get` with a current, verified order (the request
+/// behind a teacher-side `grade`; its refusals are in `grade_provenance.rs`) and is the engine else.
+fn with_work_store(dir: &Path, engine: &str) -> PathBuf {
+    let value = |v: Value| json!({"kind": "value", "value": v});
+    let answer = json!({"status": "ok", "result": {"objects": [{"head": "r#0", "observations": [{
+        "revision": "r#0", "change": "initial", "fields": {
+            "status": value(json!("current")), "kind": value(json!("order")),
+            "words_verified": value(json!(true))}}]}]}});
+    let command = dir.join("ont-with-work.sh");
+    let script = format!(
+        "#!/bin/sh\nif [ \"$1\" = --sql-store ]; then echo '{answer}'; exit 0; fi\nexec '{engine}' \"$@\"\n"
+    );
+    fs::write(&command, script).unwrap();
+    fs::set_permissions(&command, fs::Permissions::from_mode(0o700)).unwrap();
+    command
 }
 
 impl Scratch {
@@ -93,14 +112,20 @@ impl Scratch {
             return made;
         }
         assert_eq!(answer["status"], "ok", "{answer}");
-        Self { dir, store, engine }
+        let command = with_work_store(&dir, &engine);
+        Self {
+            dir,
+            store,
+            engine,
+            command,
+        }
     }
     fn run(&self, args: &[&str]) -> Out {
         let out = Command::new(BIN)
             .arg("--store")
             .arg(&self.store)
             .args(args)
-            .env("EDU_ONT_BIN", &self.engine)
+            .env("EDU_ONT_BIN", &self.command)
             .env_remove("EDU_ACADEMY_SESSION")
             .output()
             .unwrap();
@@ -115,7 +140,7 @@ impl Scratch {
             .arg("--store")
             .arg(&self.store)
             .args(args)
-            .env("EDU_ONT_BIN", &self.engine)
+            .env("EDU_ONT_BIN", &self.command)
             .env("EDU_ACADEMY_SESSION", session)
             .output()
             .unwrap();

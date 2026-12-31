@@ -11,7 +11,7 @@ import { jobWith } from "../invented/play.ts";
 import { reportTexts } from "../job/parts.ts";
 import { buildArgv, describeOp, judge, OP_IDS, type OpId, type Outcome } from "../ops/table.ts";
 import { invent, left, makePublic, shape } from "../recordings/public.ts";
-import { ended, madeUp, realRecordings, recorded, recordings, type Recording } from "../recordings/read.ts";
+import { ended, madeUp, realRecordings, recorded, recordings, written, type Recording } from "../recordings/read.ts";
 import { ask, mayAsk, type RealAnswer } from "../recordings/real.ts";
 import { EFFECT_KINDS, type EffectKind } from "../vocabulary.ts";
 import { scratch, sweep } from "../job/scratch.ts";
@@ -259,4 +259,11 @@ test("T13 what nobody ran stands in a file of its own, says so, and is never mix
   expect(made.length).toBeGreaterThan(10);
   for (const r of made) expect(r.about.startsWith("made up: ")).toBe(true);
   expect([...all, ...real].filter((r) => r.about.startsWith("made up"))).toEqual([]);
+});
+
+test("T14 only a token of the anonymiser is marked as invented; a real digest stays bare for the guard", () => {
+  const line = (token: string) => `"reviewToken":"${token}"`;
+  for (const token of ["ab".repeat(31) + "02", "014e".repeat(16)]) expect(written(line(token))).toBe(line(`invented-${token}`));
+  const real = new Bun.CryptoHasher("sha256").update("a plan").digest("hex");
+  expect(written(line(real))).toBe(line(real));
 });
