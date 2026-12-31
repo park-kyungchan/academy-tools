@@ -20,7 +20,7 @@ import { AcademyReadCache } from '../src/cache.ts';
 import { runCli } from '../src/cli.ts';
 import { delegateToIsolatedWorker } from '../src/delegate.ts';
 import type { VisionExtractor } from '../src/item-text.ts';
-import { VERIFIED_PROOF_ENV, createVerifiedProofFile, verifyTeacherRequest } from '../src/request-provenance.ts';
+import { VERIFIED_PROOF_ENV, createVerifiedProofFile, passwdHome, verifyTeacherRequest } from '../src/request-provenance.ts';
 import { EXIT_OK, EXIT_REFUSED, EduOpsError } from '../src/types.ts';
 
 // All keys, texts, names, phones, emails, answers and fixtures below are invented.
@@ -1205,5 +1205,16 @@ describe('edu_ops_item_cache_r8_teacher_confirmed_provenance', () => {
       expect((e as EduOpsError).exitCode).toBe(3);
       expect((e as EduOpsError).reasonCode).toBe('request_store_unavailable');
     }
+  });
+});
+
+describe('request provenance: the home (R6)', () => {
+  test('a HOME of the caller names no other home', () => {
+    const source = resolve(import.meta.dir, '../src/request-provenance.ts');
+    const program = `import { passwdHome } from ${JSON.stringify(source)}; process.stdout.write(passwdHome());`;
+    const out = spawnSync(process.execPath, ['-e', program], { env: { ...process.env, HOME: '/tmp/a-home-of-the-caller' }, encoding: 'utf8' });
+    expect(out.stdout).toStartWith('/');
+    expect(out.stdout).not.toBe('/tmp/a-home-of-the-caller');
+    expect(out.stdout).toBe(passwdHome());
   });
 });

@@ -18,7 +18,6 @@ import {
   unlinkSync,
   writeSync,
 } from 'node:fs';
-import { userInfo } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { ONT_BIN, OWNER_UID } from './runner.ts';
 import { EXIT_REFUSED, EXIT_UNAVAILABLE, EduOpsError } from './types.ts';
@@ -203,10 +202,12 @@ function throwStoreUnavailable(detail: string): never {
   throw new EduOpsError(EXIT_UNAVAILABLE, 'system_error', 'request_store_unavailable', ['work_store'], detail);
 }
 
-/** The home of the passwd entry of the user; `HOME` is the caller's to set and is not read. */
-function passwdHome(): string {
+/** The home of the passwd entry of the user. `HOME` is the caller's to set and is not read; `userInfo()` of Bun does read it. */
+export function passwdHome(): string {
   try {
-    return userInfo().homedir;
+    const uid = String(process.getuid?.() ?? '');
+    const entry = readFileSync('/etc/passwd', 'utf8').split('\n').map((line) => line.split(':')).find((parts) => parts.length >= 6 && parts[2] === uid);
+    return entry?.[5] ?? '';
   } catch {
     return '';
   }
