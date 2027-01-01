@@ -6,9 +6,7 @@
 
 ## Identity
 
-`student_id` is the id by which the domains of `ontology/academy.schema.json` and `ontology/academy-read.schema.json` know the same student. This domain adds no second identity, only the slug the teacher's files use as the key. The types `registered_book`, `lesson_record` and `section_attempt` of `academy_read` are that domain's spool of the server's records, and they are not installed on the host. `textbook_binding` and `observation` are the teacher's and the agent's readings with their as-of time. Neither replaces the other. An observation carries the server's record id, so a later unit can link the two once that domain is installed.
-
-This domain cannot share a store with `ontology/academy.schema.json`, which declares a type `student` of its own.
+`student_id` is the id by which the domain of `ontology/academy-read.schema.json` knows the same student. This domain adds no second identity, only the slug the teacher's files use as the key. The types `registered_book`, `lesson_record` and `section_attempt` of `academy_read` are that domain's spool of the server's records, and they are not installed on the host. `textbook_binding` and `observation` are the teacher's and the agent's readings with their as-of time. Neither replaces the other. An observation carries the server's record id, so a later unit can link the two once that domain is installed.
 
 ## Types
 

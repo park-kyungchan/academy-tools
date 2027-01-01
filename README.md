@@ -11,7 +11,7 @@ contents of real books, credentials and the settings of the server lie on the se
 | Part | What it is |
 | --- | --- |
 | `modules/academy-workbench/tools/edu-ops`, `edu-ops-pdf` | the command line for the academy's server: papers, lesson plan, lesson record, print |
-| `crates/` | Rust: domain rules, sources, the ledger of saves, the memory command `edu-academy-memory` |
+| `crates/` | Rust: the memory command `edu-academy-memory` and the tests of the stores' schemas |
 | `modules/gang-a`, `apps/gang-a-android` | the page for the lesson, its service and runner, and its Android shell |
 | `apps/academy/` | the client of the academy's server that the tools share, and older applications |
 | `ontology/`, `specs/`, `docs/` | schemas, contracts with their tests, notes |
@@ -27,6 +27,6 @@ One check, from any directory:
 
 The job `rust` of the workflow `CI` runs the same file and is required for every change. A passed check allows no call to the academy's server,
 no installation and no message to a parent: those are decided by the owner. How to work here: [AGENTS.md](AGENTS.md); how a change is
-reviewed: [REVIEW.md](REVIEW.md); fixtures of the Rust crates: [docs/fixture-ownership.md](docs/fixture-ownership.md).
+reviewed: [REVIEW.md](REVIEW.md).
 
 No licence is given: the code is public to be read, and all rights stay with its owner.
