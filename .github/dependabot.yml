@@ -7,7 +7,6 @@ updates:
     directories:
       - /
       - /apps/academy/dc-gang-a
-      - /apps/academy/gang-a
       - /modules/academy-workbench
     schedule:
       interval: weekly

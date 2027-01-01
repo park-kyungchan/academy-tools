@@ -13,7 +13,7 @@ contents of real books, credentials and the settings of the server lie on the se
 | `modules/academy-workbench/tools/edu-ops`, `edu-ops-pdf` | the command line for the academy's server: papers, lesson plan, lesson record, print |
 | `crates/` | Rust: domain rules, sources, the ledger of saves, the memory command `edu-academy-memory` |
 | `modules/gang-a`, `apps/gang-a-android` | the page for the lesson, its service and runner, and its Android shell |
-| `apps/academy/` | the client of the academy's server that the tools share, and older applications |
+| `apps/academy/` | the client of the academy's server that the tools share |
 | `ontology/`, `specs/`, `docs/` | schemas, contracts with their tests, notes |
 | `content/skills/` | instructions for the agents that help the teacher |
 | `deploy/`, `scripts/` | installation on the server, and the checks |

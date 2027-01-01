@@ -31,7 +31,7 @@ Any contract change must state so in the PR and include a test that fails on the
 
 ## Frozen boundaries
 
-- **Frozen**: `crates/edu-academy-mcp` was removed in PR #167 of the private predecessor. Keep `modules/`, `apps/`, `migration/` until retirement conditions hold; do not restore retired Bun harnesses or custom gates. Live entrypoints use `apps/academy/dc-gang-a/`.
+- **Frozen**: `crates/edu-academy-mcp` was removed in PR #167 of the private predecessor. Do not restore retired harnesses, web pages or custom gates. `apps/academy/dc-gang-a/` is the client of the academy's server that `edu-ops` and `edu-ops-pdf` import, and nothing else.
 
 ## This repository is public
 
