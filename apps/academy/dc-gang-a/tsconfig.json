@@ -21,9 +21,6 @@
     "forceConsistentCasingInFileNames": true
   },
   "include": [
-    "src/**/*.ts",
-    "data/raw_sessions/**/*.ts",
-    "harness/**/*.ts",
-    "scripts/**/*.ts"
+    "src/**/*.ts"
   ]
 }

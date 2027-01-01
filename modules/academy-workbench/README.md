@@ -1,10 +1,8 @@
 # Academy workbench
 
-This directory hosts the active CLI tooling (`tools/edu-ops` and `tools/edu-ops-pdf`) and retained Academy context while the education-platform Rust migration is qualified. The legacy `tools/academy-mcp` MCP server (`academy_operations`) has been retired (recoverable from Git history if ever needed for archaeology). The installed host bundle (`/opt/edu-ops/current/`) and its configuration remain separate runtime owners; no native cutover or Academy calls are authorized by editing source files.
+This directory hosts the active CLI tooling (`tools/edu-ops` and `tools/edu-ops-pdf`). The legacy `tools/academy-mcp` MCP server (`academy_operations`) has been retired (recoverable from Git history if ever needed for archaeology). The installed host bundle (`/opt/edu-ops/current/`) and its configuration remain separate runtime owners; no native cutover or Academy calls are authorized by editing source files.
 
-The former standalone UI, integration harness, CI snapshots and engineering evidence have been retired after the Cargo CI cutover. Original bytes remain recoverable from `archive/education-platform-pre-delw1-B-20261105` and Git history.
-
-Retained context and viewer sources still use a small dependency closure under `architecture/`, `scripts/`, `harness/`, `migration/` and `app/standalone/`. Keep these dependencies until their readers are retired. Their presence does not restore the retired harness as an active platform runtime.
+The former standalone UI, its viewer, its harness and its migration records have been removed. Original bytes remain recoverable from `archive/education-platform-pre-delw1-B-20261105` and Git history.
 
 Active CLI packages:
 - `tools/edu-ops`: CLI-agnostic Academy operations (`edu-ops`, bundled via `tools/edu-ops/scripts/install-worker.sh`), its `data/` with invented books (an installation takes the real ones from the server: `specs/edu-ops/real-books.md`), and the Drive filing commands (`scripts/academy-gdrive-upload.ts`, `scripts/academy-paper-file.ts`), which `install-worker.sh` bundles into the same release and wraps as `/usr/local/bin/academy-gdrive-upload` and `/usr/local/bin/academy-paper-file`.
