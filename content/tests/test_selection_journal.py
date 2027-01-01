@@ -283,7 +283,10 @@ class Journal(unittest.TestCase):
         self.assertIn("20260201/selection-clinic-feb.jsonl:2 current", hits[-1])
         self.assertIn(":3 current ", "\n".join(hits))
 
-    def session(self, lines, *args, **kw):
+    def session(self, lines, *args, read=True, **kw):
+        keys = [x["lecture_key"] for x in lines if x["kind"] == "shown"]
+        if read and keys:  # as find --journal writes it before the items are shown
+            lines = [{"kind": "read", "at": "2026-02-01T08:50:00Z", "lecture_keys": keys}] + lines
         path = self.journal(lines, day="20260201", name="selection-clinic-feb.jsonl", **kw)
         return self.run_tool("session", path, "--days", self.root / "days", *args)
 
@@ -294,7 +297,7 @@ class Journal(unittest.TestCase):
         new = [unit(900002, theory_sources=["corpus/division.md:10-20"]),
                shown(cites=[old + "1", old + "2", old + "4"]), shown(key=900002), shown(asked=True),
                shown(slot=2, cites=[old + "1", old + "4"]), choice(at="2026-02-01T09:10:00Z"),
-               issue(900002, found_by="agent", told_at="2026-02-01T09:00:00Z"), issue(900002, found_by="teacher")]
+               issue(900002, found_by="agent", told_at="2026-02-01T09:00:00Z"), issue(900002, code="wrong_answer_key", found_by="teacher")]
         code, out, err = self.session(new)
         self.assertEqual((code, err), (0, ""))
         self.assertIn("slot 1: candidates 2, units 2 (corpus 1, reused 1), more evidence asked 1", out)
@@ -386,19 +389,127 @@ class Journal(unittest.TestCase):
 
     # spec: specs/item-selection/journal.md#R5
     def test_result_from_the_teachers_marking(self):
-        marked = {k: v for k, v in result(source="marking 20260119").items() if k != "paper"}
+        (self.root / "days" / "20260119").mkdir(parents=True)
+        marked = {k: v for k, v in result(source="marking 20260119", request=REQ2).items() if k != "paper"}
         code, out, err = self.run_tool("check", self.journal([choice(), marked]))
         self.assertEqual((code, err), (0, ""))
         self.assertIn("slot 1: 900001 obj (line 1; results 1)", out)
         no_paper = {k: v for k, v in result().items() if k != "paper"}
         path = self.journal([{**marked, "total": 10}, {**marked, "wrong_student_keys": [5001, "5001"]}, no_paper,
-                             issue(source="marking 20260119")])
+                             issue(source="marking 20260119"), {k: v for k, v in marked.items() if k != "request"},
+                             {**marked, "source": "marking 20260120"}, result(request=REQ2)])
         code, _, err = self.run_tool("check", path)
         self.assertEqual(code, 1)
         for n, why in ((1, "result: correct and wrong_student_keys do not add up to total"),
                        (2, "result: correct and wrong_student_keys do not add up to total"),
-                       (3, "result: missing field paper"), (4, "issue: field source is out of its form or bound")):
+                       (3, "result: missing field paper"), (4, "issue: field source is out of its form or bound"),
+                       (5, "result: request (where the teacher gave the marking) stands with a marking source, and only there"),
+                       (6, "result: the day directory of its marking does not exist"),
+                       (7, "result: request (where the teacher gave the marking) stands with a marking source, and only there")):
             self.assertIn(f"refused line {n}: {why}", err)
+
+    # spec: specs/item-selection/journal.md#R2, #R6
+    def test_find_logs_the_read_that_session_asks_for(self):
+        self.journal([issue(900003)])
+        cited = {"cites": ["20260105/selection-monthly-2026-01-g3.jsonl:1"]}
+        days = self.root / "days"
+        path = days / "20260201" / "selection-clinic-feb.jsonl"
+        path.parent.mkdir()
+        code, out, err = self.run_tool("find", 900001, 900002, "--days", days, "--journal", path)
+        self.assertEqual((code, out, err), (0, "900001: none\n900002: none\n", ""))
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+        def append(*lines):
+            with open(path, "a", encoding="utf-8") as fh:
+                fh.writelines(json.dumps(x) + "\n" for x in lines)
+        append(shown(), shown(slot=2, key=900003, **cited))
+        self.assertEqual(self.run_tool("find", 900003, "--days", days, "--journal", path)[0], 0)
+        append(shown(slot=2, key=900003, asked=True, **cited), shown(slot=3, key=900004))
+        # Read above its first shown line: 900001. Read below it: 900003. Never read: 900004.
+        code, out, err = self.run_tool("session", path, "--days", days)
+        self.assertEqual(code, 1)
+        self.assertIn("proposed items 3, issue record read first 1", out)
+        self.assertIn("gap: 2 proposed items whose issue record was not read first", err)
+        code, out, _ = self.run_tool("check", path)
+        self.assertEqual(code, 0)
+        self.assertIn("shown 4 printed 0 write 0 read 2", out)
+        self.assertNotIn('"kind": "read"', self.run_tool("find", 900001, "--days", days)[1])
+
+    # spec: specs/item-selection/journal.md#R6
+    def test_read_after_a_cut_line_and_of_many_keys(self):
+        path = self.journal([], raw='{"kind": "iss')
+        keys = [100000000000 + i for i in range(201)]
+        self.assertEqual(self.run_tool("find", *keys, "--days", self.root / "days", "--journal", path)[0], 0)
+        code, out, err = self.run_tool("check", path)
+        self.assertEqual((code, err), (1, "refused line 1: not one JSON object\n"))
+        self.assertIn("read 2", out)
+
+    # spec: specs/item-selection/journal.md#R6
+    def test_read_is_logged_only_when_every_journal_was_read_and_the_lines_left(self):
+        days = self.root / "days"
+        path = self.journal([issue()])
+        before = path.read_bytes()
+        outside = self.root / "selection-clinic-x.jsonl"
+        for other in (days / "20260105" / "notes.txt", outside, days / "20260106" / "selection-clinic-x.jsonl"):
+            code, out, err = self.run_tool("find", 900001, "--days", days, "--journal", other)
+            self.assertEqual((code, out), (2, ""))
+            self.assertIn("not a selection journal", err)
+            self.assertFalse(other.exists())
+        reader, writer = os.pipe()
+        os.close(reader)
+        p = subprocess.run([sys.executable, "-I", str(TOOL), "find", "900001", "--days", str(days), "--journal", str(path)],
+                           stdout=writer, stderr=subprocess.PIPE, text=True)
+        os.close(writer)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("read not logged", p.stderr)
+        (days / "20260106" / "selection-clinic-x.jsonl").mkdir(parents=True)
+        code, out, err = self.run_tool("find", 900001, "--days", days, "--journal", path)
+        self.assertEqual(code, 2)
+        self.assertIn("figure_mismatch", out)
+        self.assertIn("read not logged: a journal was unreadable", err)
+        self.assertEqual(path.read_bytes(), before)
+
+    # spec: specs/item-selection/journal.md#R2
+    def test_a_corrected_issue_line_counts_once_and_a_miss_stays(self):
+        told = {"found_by": "agent", "told_at": "2026-02-01T09:00:00Z"}
+        code, out, err = self.session([shown(), issue(), issue(told_in=REQ, **told), issue(900002, found_by="teacher"), issue(900002, **told)])
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("issues 2: told to the teacher 1, found by the teacher 1, unknown 0; told with the request named 1", out)
+
+    # spec: specs/item-selection/journal.md#R1
+    def test_an_alternative_that_was_never_recorded_as_shown_is_a_gap(self):
+        code, _, err = self.session([shown(), choice(alternatives=[900001, 900005])])
+        self.assertEqual(code, 1)
+        self.assertIn("gap: 1 alternatives of a choice without a shown line", err)
+
+    # spec: specs/item-selection/journal.md#R2, #R6
+    def test_refuses_a_malformed_read_line_and_request_of_an_issue(self):
+        cases = [(issue(told_in="yesterday"), "issue: field told_in"),
+                 ({"kind": "read", "at": "2026-01-05T10:00:00Z", "lecture_keys": []}, "read: field lecture_keys")]
+        code, _, err = self.run_tool("check", self.journal([line for line, _ in cases]))
+        self.assertEqual(code, 1)
+        for n, (_, why) in enumerate(cases, 1):
+            self.assertIn(f"refused line {n}: {why} is out of its form or bound", err)
+
+    # spec: specs/item-selection/journal.md#R5
+    def test_a_corrected_marking_replaces_the_line_of_its_day_and_can_be_cited(self):
+        for day in ("20260119", "20260120"):
+            (self.root / "days" / day).mkdir(parents=True)
+        first = result(source="marking 20260119", request=REQ2)
+        path = self.journal([choice(), first, {**first, "source": "marking 20260120"},
+                             {**first, "at": "2026-02-03T09:00:00Z", "correct": 8, "wrong_student_keys": [5001]}])
+        code, out, err = self.run_tool("check", path)
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("slot 1: 900001 obj (line 1; results 2)", out)
+        self.assertNotIn("stale", out)
+        _, found, _ = self.run_tool("find", 900001, "--days", self.root / "days")
+        for tag in (":2 replaced ", ":3 current ", ":4 current "):
+            self.assertIn(tag, found)
+        # The correction came after the later session showed the item: its cite still had a result.
+        old = "20260105/selection-monthly-2026-01-g3.jsonl:1"
+        code, out, err = self.session([shown(slot=5, key=900007, cites=[old])])
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn(f"earlier choices cited with their result 1\ncited {old}: slot 1, 900001 obj\n", out)
 
     def test_usage(self):
         self.assertEqual(self.run_tool("find", "x", "--days", self.root)[0], 2)

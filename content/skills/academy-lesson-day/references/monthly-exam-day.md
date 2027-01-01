@@ -49,7 +49,7 @@ One grade block per grade, lowest first; a class with nobody is left out, a day 
 
 - **Memory.** If the exam is an attempt on the server, record it with `edu-academy-memory grade` as [scores.md](scores.md) says. If there is no attempt, there is no `ass_no` or `testing_no`: write a lesson note with the score, the wrong numbers and the points table used. Never invent an identifier.
 - **LMS.** No command enters a paper exam's result yet. Say so; the teacher enters it in the client.
-- **Selection journal.** When every pupil of the paper is marked, append one `result` line a slot from the teacher's marking (`academy-item-selection` section 4, source `marking <YYYYMMDD>`), so that the next selection can cite it. Until then the result stands in the lesson note.
+- **Selection journal.** When every pupil of the paper is marked, append one `result` line a slot from the teacher's marking (`academy-item-selection` section 4, source `marking <YYYYMMDD>`, `request` the key of the message in which the teacher gave the marking), so that the next selection can cite it. Find the slot of a printed number by the item that stands there in the paper; write no line when that is not known. A `서술형` item without full marks counts as wrong. An exam sat on several days gets one line a slot and day. Until then the result stands in the lesson note.
 - **DailyRecord.** The exam is written as `월말평가`, apart from every other test (writing rule M9). The score goes in only when the teacher says so, and it is the final score.
 - **Wrong items.** Ask when they are gone over: today, homework or the next lesson; the last two get a reminder in the same turn.
 - Close the roster, points and marking reminders that are done, and any older one they replaced.

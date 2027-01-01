@@ -33,9 +33,11 @@ Search first, then fill. The cache is filled little by little with what a pupil 
    `--fill` and fetches only the named types (50 items a call, `--fill-limit` at most 100) and the text of the shown items. `fill.left`
    says what is left; ask again only when still too few fit. When `missing.attempts` is there, run its command before a claim that an item is new
    (`edu-ops assessments --student-key <key> --since <first class day> --fill`: one run, counts only; a read counts for its own day for 10 minutes only, so run it again shortly before the claim).
-3. `python3 scripts/selection_journal.py find <lecture_key>... --days <edu-lessons days directory>` for every candidate; read
+3. `python3 scripts/selection_journal.py find <lecture_key>... --days <edu-lessons days directory> --journal <journal of this selection>`
+   for every candidate, before it is shown: the tool writes the `read` line itself (make the day directory first when it is absent). Read
    each line it prints (issues, units, earlier choices with their results) or its `none`, and say what it changes. Run it also for the
-   items the search started from (`--like`, the pupil's wrong items): that is where an earlier choice with its result stands. Cite at
+   items the search started from (`--like`, the pupil's wrong items) and, for a monthly paper, for the items of the newest earlier
+   journal of the grade (`check <that journal>` prints them): that is where an earlier choice with its result stands. Cite at
    least one such choice when there is one, and reuse a unit that fits instead of writing it again. Keep the time of the run and the
    places it printed: the `shown` line (section 4) needs both.
 4. Read the item: `edu-ops item-bank lectures <keys...>` (its row) and `edu-ops item-bank text <keys...> --type <obj|sbj|des>`.
@@ -66,14 +68,17 @@ one JSON object a line, appended, never edited (a correction is a new line). Fie
   line of the item, each reused unit, each cited choice), its `examtext_key` and, for a set item, the passage and the kept sub-items.
   When the teacher asks for more evidence, show it and append the line again with `asked`.
 - `issue`: in the same turn an item-data issue is told to the teacher (code, detail, source, impact), with `told_at` and who found it
-  (`found_by`: `teacher` when the teacher saw what you missed).
+  (`found_by`: `teacher` when the teacher saw what you missed). `told_in` is the key of the teacher's request (`ap request`) that this
+  message answers, or in which the teacher named the issue; without a key leave it out, never invent one.
+- `read`: written by `find --journal` only, never by hand.
 - `unit`: a separating step the teacher saw, so the next selection can reuse it.
 - `choice`: the teacher's choice of a slot with its reason (or `reason_unavailable`) and the key of the teacher's verified
   request (`ap request`); a slot taken back is a `withdrawn` line.
 - `printed`: after looking at the rendered pages of a paper, before it goes to print: its item keys and the passages seen on it.
 - `write`: each LMS write of the session: route, `planSha256`, the key and time of the teacher's request, and the readback.
 - `result`: after grading, per slot (ordinal, correct, total, student keys of wrong answers), from an LMS read (`paper <n>`) or, for a
-  paper the teacher marked by hand, from the teacher's marking (`marking <YYYYMMDD>`, the day whose file holds it); never from a guess.
+  paper the teacher marked by hand, from the teacher's marking (`marking <YYYYMMDD>`, the day whose file holds it) with `request`, the key
+  of the request in which the teacher gave it; without that key no line. Never from a guess.
 Sources are typed tokens: `text <key>`, `card <variant> <key>`, `lectures <key>`, `paper <n>`, `corpus <path:a-b>`; never a URL.
 
 ## 5. Before the session ends
