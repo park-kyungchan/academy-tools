@@ -449,6 +449,7 @@ test("R97 read never asks prestudy; films asks it apart with and without --fresh
         return t === "student" && hasLms ? { key: vega.key, revision: "1/1", props: { student_id: vega.lms } } : null;
       },
       fn: (name) => (name === "sql_homework_results" ? hwRows : []),
+      read: (reads) => reads.map((x) => ({ ok: true, value: x.op === "get" ? (x.type === "student" && hasLms ? { key: vega.key, revision: "1/1", props: { student_id: vega.lms } } : null) : [] })),
       batch: () => ({ ok: true, again: true, edits: [] }),
     },
     now: () => Date.parse("2027-01-11T12:00:00Z"),
