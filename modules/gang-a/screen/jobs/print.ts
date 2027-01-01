@@ -41,7 +41,7 @@ const marksOf = (job: OpenJob): Marks => { const all = (job.shown?.view.pages ??
 /** Which papers: one by its name; of several each can be drawn to the front. */
 function names(job: OpenJob, m: PrintModel): Child {
   if (m.files.length < 2) return m.files.map((f) => h("strong", { class: "pr-title" }, f.title));
-  return h("ul", { class: "pr-names" }, m.files.map((f) => h("li", { key: `f:${f.index}` }, h("button", { type: "button", "data-press": `paper:${f.index}`, "aria-pressed": String(f.index === m.top), press: () => { job.typed.set("top", String(f.index)); job.desk.touch(); } }, h("strong", null, f.title), h("small", null, f.isAnswer ? `${job.desk.word("print.answer_mark")}, ${f.pagesText}` : f.pagesText)))));
+  return h("ul", { class: "pr-names" }, m.files.map((f) => h("li", { key: `f:${f.index}` }, h("button", { type: "button", "data-press": `paper:${f.index}`, "aria-pressed": String(f.index === m.top), press: () => { job.typed.set("top", String(f.index)); job.desk.touch(); } }, h("strong", null, m.order[0]?.[f.index] !== undefined && h("i", { class: "pr-letter" }, m.order[0][f.index]!), f.title), h("small", null, f.isAnswer ? `${job.desk.word("print.answer_mark")}, ${f.pagesText}` : f.pagesText)))));
 }
 const count = (job: OpenJob, n: number | null): string => (n === null ? "?" : n === 1 ? job.desk.word("sheet_1") : job.desk.word("sheets_n", { n }));
 
@@ -67,6 +67,13 @@ function feeder(job: OpenJob, m: PrintModel, at: Marks): Node0 {
 /** One of two or three places in a groove: the steel cap lies on the one that holds. */
 const groove = (job: OpenJob, label: string, keys: readonly KeyModel[], cannot: (k: KeyModel) => boolean): Node0 =>
   h("div", { class: "pr-groove", role: "group", "aria-label": label }, keys.map((k) => h("button", { key: k.id, type: "button", class: cannot(k) ? "cannot" : undefined, "data-press": k.id, "aria-pressed": String(k.selected === true), "aria-disabled": k.off ? "true" : undefined, "aria-label": why(job, k), press: () => { if (!k.off && !k.selected) k.go(); } }, h("span", null, k.text))));
+
+/** The sets as they will come out, each paper by its letter (R100). Beyond some two dozen sheets of it the figure of the copies says the rest. */
+function order(job: OpenJob, m: PrintModel): Node0 {
+  const word = job.desk.word("print.order"), sets = m.order.slice(0, Math.max(1, Math.floor(24 / m.order[0]!.length)));
+  return h("div", { key: "order", class: "pr-order" }, h("small", null, word),
+    h("div", { class: "pr-sets-row", role: "img", "aria-label": `${word}: ${m.order.map((s) => s.join(" ")).join(", ")}` }, sets.map((s) => h("span", { class: "pr-set" }, s.map((l) => h("i", null, l)))), sets.length < m.order.length && h("b", null, "…")));
+}
 
 /** The one slip on the machine: why it does not go so, else what is not as usual. In the usual case there is none. */
 function slip(job: OpenJob, m: PrintModel, at: Marks): Child {
@@ -99,7 +106,9 @@ function machine(job: OpenJob, m: PrintModel, at: Marks): Node0 {
     m.stage === "set" && h("div", { key: "way", class: "pr-way", "data-n": at("print_way") }, m.open && m.loaded && !m.bound ? [
       groove(job, w("print.color_label"), m.colorKeys, cannot), groove(job, w("print.sides_label"), m.sidesKeys, cannot),
       h("div", { class: "pr-copies", role: "group", "aria-label": w("print.copies_label") }, h("button", { type: "button", "data-press": m.copyKeys.less.id, "aria-label": why(job, m.copyKeys.less) ?? m.copyKeys.less.text, "aria-disabled": m.copyKeys.less.off ? "true" : undefined, press: m.copyKeys.less.go }, "−"), h("output", null, m.copies === 1 ? w("print.copy_1") : job.desk.word("print.copies_n", { n: m.copies })), h("button", { type: "button", "data-press": m.copyKeys.more.id, "aria-label": why(job, m.copyKeys.more) ?? m.copyKeys.more.text, "aria-disabled": m.copyKeys.more.off ? "true" : undefined, press: m.copyKeys.more.go }, "+")),
+      m.setsKey && h("button", { key: m.setsKey.id, type: "button", class: "pr-sets", "data-press": m.setsKey.id, "aria-pressed": String(m.setsKey.selected === true), "aria-disabled": m.setsKey.off ? "true" : undefined, "aria-label": why(job, m.setsKey), press: m.setsKey.go }, h("span", null, m.setsKey.text)),
     ] : m.loaded && h("p", null, m.way)),
+    m.stage === "set" && m.order.length > 0 && order(job, m),
     m.counted.length > 0 && h("div", { key: "counted", class: "pr-counted", "data-n": at("came_out_before") }, m.counted.map((x) => h("p", null, x))),
     m.stage === "unsure" && m.drive && h("button", { key: "drive", type: "button", class: "pr-drive", "data-press": m.drive.id, "aria-disabled": "true", "aria-label": why(job, m.drive), press: () => {} }, h("span", null, m.drive.text), h("small", null, w(m.drive.off!))));
 }

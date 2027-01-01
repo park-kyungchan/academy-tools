@@ -19,6 +19,8 @@ const words: Readonly<Record<string, Line>> = {
   "print.b_w": ["B/W", "흑백"],
   "print.copies_n": ["{n} copies", "{n}부"],
   "print.copy_1": ["1 copy", "1부"],
+  "print.in_sets": ["Set after set", "세트로 이어서"],
+  "print.order": ["Comes out so", "나오는 순서"],
   "print.less": ["One copy fewer", "한 부 줄이기"],
   "print.more": ["One copy more", "한 부 늘리기"],
   "print.pages_n": ["{n} pages", "{n}쪽"],

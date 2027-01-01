@@ -33,6 +33,10 @@ export interface PrintModel {
   answerOnly: boolean; answerInside: boolean;
   printerId: string; printerName: string; printerCard: PrinterModel | null; others: { printer: PrinterModel; key: KeyModel }[];
   colorKeys: KeyModel[]; sidesKeys: KeyModel[]; copyKeys: { less: KeyModel; more: KeyModel };
+  /** Whole sets, one after the other (R100): only where there are several papers and several copies. */
+  setsKey: KeyModel | null;
+  /** Each set as it comes out, by the letters of its papers; empty when it is not printed in sets. */
+  order: string[][];
   /** What the chosen printer cannot do of what is asked: it stops the print until he presses the change. */
   crossed: { what: "color" | "sides"; text: string; /** None for the rest of a short print: it is like the first sheets, or it is not printed there. */ key: KeyModel | null }[];
   /** The rest of a short print has the settings of the first; there is nothing to choose but the printer. */
@@ -66,6 +70,11 @@ const sheetsOf = (pages: number, sides: Sides): number => (sides === "one-sided"
 const dayOf = (at: string): string => new Date(at).toLocaleDateString("sv-SE");
 const bare = (recipient: string): string => recipient.replace(/^printer:/, "");
 const contentOf = (text: string | undefined): Content | null => { try { return text ? (JSON.parse(text) as Content) : null; } catch { return null; } };
+/** One set of a print that names its files again for each set (R100), and how many sets there are. Files that do not repeat are one set. */
+function oneSet<T extends { name: string; sha256: string }>(files: readonly T[], of: number): { files: readonly T[]; sets: number } {
+  const again = of > 0 && files.length > of && files.length % of === 0 && files.every((f, i) => f.sha256 === files[i % of]!.sha256 && f.name === files[i % of]!.name);
+  return again ? { files: files.slice(0, of), sets: files.length / of } : { files, sets: 1 };
+}
 /** The sheets of each file that are among the first `out` of a print, one copy after the other. */
 function shares(files: readonly { pages: number }[], sides: Sides, copies: number, out: number): { out: number; of: number }[] {
   const all = files.map(() => ({ out: 0, of: 0 }));
@@ -137,13 +146,16 @@ export function model(job: OpenJob): PrintModel {
   // ---- The sheets ----
   const bound = typeof job.input["rest_of"] === "string", his1 = bound ? {} : job.edits;
   const sides = (his1["sides"] ?? c?.sides ?? USUAL.sides) as Sides, color = (his1["color"] ?? c?.color ?? USUAL.color) as Color, copies = Number(his1["copies"] ?? c?.copies ?? 1);
-  const files = (loaded ? c!.files! : []).map((f, index): FileModel => ({
+  // What stands beside names each paper once, so its length is that of one set.
+  const perSet = b?.files?.length ?? 0;
+  const files = oneSet(loaded ? c!.files! : [], perSet).files.map((f, index): FileModel => ({
     index, title: b?.files[index]?.title?.trim() || f.name.replace(/[.]pdf$/, ""), pages: f.pages, pagesText: f.pages === 1 ? w("print.page_1") : w("print.pages_n", { n: f.pages }), sheets: sheetsOf(f.pages, sides) * copies, previewUrl: job.desk.transport.page(f.sha256, 1), isAnswer: f.role === "answer",
   }));
   const sum = (of: (f: FileModel) => number): number | null => (files.length ? files.reduce((n, f) => n + of(f), 0) : null), answerInside = files.some((f) => f.isAnswer);
   const answerOnly = answerInside && files.every((f) => f.isAnswer) && job.about.startsWith("teacher:");
   const asked = Number(job.typed.get("top") ?? NaN), top = asked < files.length ? asked : Math.max(0, files.findIndex((f) => f.isAnswer));
-  const wayOf = (x: { sides: Sides; color: Color; copies: number }): string => [w(SIDES_WORD[x.sides]), w(x.color === "color" ? "print.color" : "print.monochrome"), ...(x.copies > 1 ? [w("print.copies_n", { n: x.copies })] : [])].join(" · "), way = wayOf({ sides, color, copies });
+  const inSets = his1["sets"] === true && files.length > 1 && copies > 1;
+  const wayOf = (x: { sides: Sides; color: Color; copies: number; sets: boolean }): string => [w(SIDES_WORD[x.sides]), w(x.color === "color" ? "print.color" : "print.monochrome"), ...(x.copies > 1 ? [w("print.copies_n", { n: x.copies })] : []), ...(x.sets ? [w("print.in_sets")] : [])].join(" · "), way = wayOf({ sides, color, copies, sets: inSets });
 
   // ---- The printers ----
   const all = [...(b?.printers ?? []).map((p) => ({ id: p.name, ...p })), ...(b?.found ?? [])], twice = (name: string): boolean => all.filter((p) => p.name === name).length > 1;
@@ -160,6 +172,9 @@ export function model(job: OpenJob): PrintModel {
   const sidesKeys = (["two-sided-long-edge", "one-sided", "two-sided-short-edge"] as const).map((x) => key(`sides:${x}`, w(x === "two-sided-short-edge" ? "print.flip_up" : SIDES_WORD[x]), () => job.set({ sides: x }), { selected: sides === x }));
   const copyKeys = { less: key("copies:less", w("print.less"), () => job.set({ copies: copies - 1 }), copies <= 1 ? { off: "nothing_changed" } : {}), more: key("copies:more", w("print.more"), () => job.set({ copies: copies + 1 }), copies >= 20 ? { off: "too_many_at_once" } : {}) };
 
+  const setsKey = bound || files.length < 2 || copies < 2 ? null : key("print:sets", w("print.in_sets"), () => { if (inSets) { delete job.edits["sets"]; job.set({}); } else job.set({ sets: true }); }, { selected: inSets });
+  const order = inSets ? Array.from({ length: copies }, () => files.map((f) => (f.index < 26 ? String.fromCharCode(65 + f.index) : String(f.index + 1)))) : [];
+
   const crossed: PrintModel["crossed"] = !loaded || !answers || up ? [] : [
     ...(printer.color === false && color === "color" ? [{ what: "color" as const, text: w("print.cannot_color"), key: bound ? null : key("use:monochrome", w("print.use_monochrome"), () => job.set({ color: "monochrome" })) }] : []),
     ...(printer.twoSided === false && sides !== "one-sided" ? [{ what: "sides" as const, text: w("print.cannot_two_sided"), key: bound ? null : key("use:one-sided", w("print.use_one_sided"), () => job.set({ sides: "one-sided" })) }] : []),
@@ -168,14 +183,15 @@ export function model(job: OpenJob): PrintModel {
   const low = answers ? printer.ink.filter((i) => i.percent !== null && i.percent <= LOW).map((i) => i.text) : [];
   // Only what he pressed on this page is known word for word; of another one that waits nothing is said here.
   const sent = line && ["queued", "waiting"].includes(line.state) && job.tap !== "" && line.effect === effectKey(job.tap) && job.said?.press.do === "request_effect" ? job.said.press : undefined, sentC = sent?.content as Content | undefined;
-  const waiting = sent && sentC?.sides && sentC.color ? [wayOf({ sides: sentC.sides, color: sentC.color, copies: sentC.copies ?? 1 }), ...(bare(sent.recipient) === printerId ? [] : [printers.find((p) => p.id === bare(sent.recipient))?.name ?? w("not_known")])].join(" · ") : "";
+  const sentSets = oneSet(sentC?.files ?? [], perSet).sets;
+  const waiting = sent && sentC?.sides && sentC.color ? [wayOf({ sides: sentC.sides, color: sentC.color, copies: (sentC.copies ?? 1) * sentSets, sets: sentSets > 1 }), ...(bare(sent.recipient) === printerId ? [] : [printers.find((p) => p.id === bare(sent.recipient))?.name ?? w("not_known")])].join(" · ") : "";
   const waits = waiting !== "" && waiting !== way ? w("print.still_waits", { what: waiting }) : "";
   const his = !bound && (color !== USUAL.color || sides !== USUAL.sides || copies !== USUAL.copies || (typeof own === "string" && own !== "" && own !== last && lastOne !== undefined && lastOne.state !== "away"));
   const unusual = !loaded || up ? [] : [
     ...(answerOnly ? [w("print.answer_only")] : []),
     ...(again ? [was.state === "confirmed" && was.sheets_total > 0 ? w("print.once_more_n", { n: was.sheets_total }) : w("print.once_more")] : []),
     ...(b?.came === undefined ? [] : [w("print.rest_only", { n: b.came })]),
-    ...(color === "color" ? [] : [w("print.monochrome")]), ...(sides === USUAL.sides ? [] : [w(SIDES_WORD[sides])]), ...(copies > 1 ? [w("print.copies_n", { n: copies })] : []),
+    ...(color === "color" ? [] : [w("print.monochrome")]), ...(sides === USUAL.sides ? [] : [w(SIDES_WORD[sides])]), ...(copies > 1 ? [w("print.copies_n", { n: copies })] : []), ...(inSets ? [w("print.in_sets")] : []),
     ...(last === undefined || last === printerId ? [] : [lastOne === undefined ? w("print.other_printer") : lastOne.state === "away" ? w("print.last_away", { printer: lastOne.name }) : w("print.last_was", { printer: lastOne.name })]),
     ...(unusedPrinter ? [w("print.not_used_before")] : []), ...(answers && printer.state === "busy" ? [w("print.after_other")] : []), ...(low.length ? [w("print.ink_low", { ink: low.join(", ") })] : []),
   ];
@@ -191,15 +207,16 @@ export function model(job: OpenJob): PrintModel {
   const a = b?.already?.print === out?.effect ? b?.already : undefined, when = a ? [a.at, job.desk.clockAt(a.at)].map((x, i) => (i ? x : dayOf(x) === job.desk.board?.day ? "" : dayOf(x))).filter(Boolean).join(" ") : "";
   let short: PrintModel["short"] = null;
   if (out?.state === "refused") {
-    const p = contentOf(out.his) ?? c, n = out.sheets_out, pf = p?.files ?? [], each = shares(pf, p?.sides ?? sides, p?.copies ?? copies, n ?? 0), first = n === undefined ? undefined : restOf({ files: pf.map((f, i) => ({ ...f, name: String(i) })), sides: p?.sides ?? sides, copies: p?.copies ?? copies }, n)[0], f = pf[Number(first?.name ?? 0)];
+    const p = contentOf(out.his) ?? c, n = out.sheets_out, pf = p?.files ?? [], one = oneSet(pf, perSet).files, each = shares(pf, p?.sides ?? sides, p?.copies ?? copies, n ?? 0), first = n === undefined ? undefined : restOf({ files: pf.map((f, i) => ({ ...f, name: String(i) })), sides: p?.sides ?? sides, copies: p?.copies ?? copies }, n)[0], f = pf[Number(first?.name ?? 0)];
     short = { sheetsOut: n ?? null, sheetsTotal: out.sheets_total, left: n === undefined ? null : out.sheets_total - n, previewUrl: f ? job.desk.transport.page(f.sha256, first?.from ?? 1) : "",
-      papers: n === undefined ? [] : pf.map((x, index) => ({ index, title: (files.length === pf.length && files[index]?.title) || x.name.replace(/[.]pdf$/, ""), out: each[index]!.out, left: each[index]!.of - each[index]!.out })) };
+      // Of a paper that comes once in each set, all its sets together.
+      papers: n === undefined ? [] : one.map((x, index) => { const its = each.filter((_, i) => i % one.length === index); return { index, title: (files.length === one.length && files[index]?.title) || x.name.replace(/[.]pdf$/, ""), out: its.reduce((s, y) => s + y.out, 0), left: its.reduce((s, y) => s + y.of - y.out, 0) }; }) };
   }
   return {
     loaded, stage, open: !begun && !out && !up && job.size !== "phone", files, top, totalPages: sum((f) => f.pages * copies), totalSheets: sum((f) => f.sheets), sides, color, copies, way,
     answerOnly, answerInside, printerId, printerName, printerCard: printer, others: printers.filter((p) => p.id !== printerId).map((p) => ({ printer: p, key: key(`printer:${p.id}`, p.name, () => job.set({ printer: p.id }), p.state === "away" ? { off: "printer_away" } : {}) })),
-    colorKeys, sidesKeys, copyKeys, crossed, bound, waits, unusual,
-    asUsual: his ? key("print:as-usual", w("print.as_usual"), () => { delete job.edits["printer"]; job.set({ ...USUAL }); }) : null,
+    colorKeys, sidesKeys, copyKeys, setsKey, order, crossed, bound, waits, unusual,
+    asUsual: his ? key("print:as-usual", w("print.as_usual"), () => { delete job.edits["printer"]; delete job.edits["sets"]; job.set({ ...USUAL }); }) : null,
     unusedPrinter, oneCopy: unusedPrinter && copies > 1 ? key("print:one-copy", w("print.one_copy_first"), () => job.set({ copies: 1 })) : null,
     stop, short, out: out ? { sheets: out.state === "confirmed" ? (out.sheets_total > 0 ? out.sheets_total : null) : (out.sheets_out ?? null), text: out.state === "confirmed" && when ? w("print.came_at", { when }) : w(out.state === "confirmed" ? "print.came_all" : out.sheets_out === undefined ? "print.came_unknown" : "print.came_some") } : null,
     again: out ? { id: "print:again", text: w(out.state === "confirmed" ? "print.again" : "print.again_whole"), go: () => { job.typed.set("again", out.effect); job.set({ again: b?.already?.print ?? out.effect }); } } : null,

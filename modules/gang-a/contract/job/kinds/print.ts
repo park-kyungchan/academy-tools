@@ -129,7 +129,10 @@ const cardOf = (p: z.infer<z.ZodObject<typeof shownCard>>): z.infer<z.ZodObject<
 /** `printer`: the name of one with an address, or the id of one that was found. Absent: pick the last confirmed printer if it answers (R39). */
 const edits = z.object({ printer: z.string().optional(), came_out: content.shape.came_out, copies: z.number().int().min(1).max(20).default(1), sides: content.shape.sides.default("two-sided-long-edge"), color: content.shape.color.default("color"),
   /** He wants one more set of a paper that has come out: the key of that print, so that another one in between stops it again. */ again: z.string().max(100).optional(),
+  /** Whole sets, one after the other: A B A B (R100 of jobs.md). */ sets: z.literal(true).optional(),
   /** On Drive instead of on paper. */ to: z.literal("drive").optional() });
+/** So many files one print takes, as `content` and `print.plan` have it. */
+const MOST_FILES = 40;
 type Input = z.infer<typeof input>; type Facts = z.infer<typeof facts>; type Edits = z.infer<typeof edits>;
 
 const clinic = { name: "clinic.pdf", sha256: "7".repeat(64), pages: 3, role: "student" as const };
@@ -204,15 +207,17 @@ export default job<Input, Facts, Edits, never>({
     // The rest belongs to sheets that lie there: it has their sides and their colour, and is one file cut from all copies.
     const e = i.rest_of && old ? { ...asked, sides: old.sides, color: old.color, copies: 1 } : asked, came = cameBy(f), again = came && e.again === came.print;
     const perCopy = f.files.reduce((n, x) => n + sheetsOf(x.pages, e.sides), 0);
+    // Sets are written out: the files stand in the order in which they come, so count, rest and what he approves need no second rule.
+    const wanted = e.sets && f.files.length > 1 ? e.copies : 1, tooMany = wanted > 1 && f.files.length * wanted > MOST_FILES, sets = tooMany ? 1 : wanted;
     const chosen = pickPrinter(f, e.printer);
     const other = f.found.find((p) => p.id === chosen), printer = FOUND.test(chosen) ? other : f.printers.find((p) => p.name === chosen);
     // His count of the first print says which pages are missing, with blank backs between odd ranges on two-sided; a file with other pages is not the rest.
     const missing = old ? restPageCount(restOf(old, f.before?.props.sheets_out ?? 0), old.sides) : 0;
     return {
       subject: i.subject, ...(i.student ? { student: i.student } : {}), thing: i.thing, day: i.day, recipient: `printer:${chosen}`, base: "", decisions: [], sittings: [],
-      content: { files: f.files.map(({ name, sha256, pages, role }) => ({ name, sha256, pages, ...(role === "answer" ? { role } : {}) })), sheets: perCopy * e.copies, sides: e.sides, color: e.color, copies: e.copies, ...(other ? { printer: other.name.slice(0, 100) || other.id } : {}), ...(e.came_out?.length ? { came_out: e.came_out } : {}), ...(again ? { again: { print: came.print, at: came.at, ...(came.sheets === undefined ? {} : { sheets: came.sheets }) } } : {}) },
+      content: { files: Array.from({ length: sets }, () => f.files.map(({ name, sha256, pages, role }) => ({ name, sha256, pages, ...(role === "answer" ? { role } : {}) }))).flat(), sheets: perCopy * e.copies, sides: e.sides, color: e.color, copies: e.copies / sets, ...(other ? { printer: other.name.slice(0, 100) || other.id } : {}), ...(e.came_out?.length ? { came_out: e.came_out } : {}), ...(again ? { again: { print: came.print, at: came.at, ...(came.sheets === undefined ? {} : { sheets: came.sheets }) } } : {}) },
       stops: [
-        ...(f.files.length ? [] : ["file_missing"]), ...(i.rest_of && (f.before?.props.state !== "refused" || missing === 0 || f.files.reduce((n, x) => n + x.pages, 0) !== missing) ? ["pages_differ"] : []), ...(printer ? (printer.state === "away" ? ["printer_away"] : []) : ["printer_missing"]),
+        ...(f.files.length ? [] : ["file_missing"]), ...(tooMany ? ["too_many_at_once"] : []), ...(i.rest_of && (f.before?.props.state !== "refused" || missing === 0 || f.files.reduce((n, x) => n + x.pages, 0) !== missing) ? ["pages_differ"] : []), ...(printer ? (printer.state === "away" ? ["printer_away"] : []) : ["printer_missing"]),
         // Never change colour or both sides silently (R40): stop until he chooses what the printer can do.
         ...(printer && printer.state !== "away" && printer.color === false && e.color === "color" ? ["print.no_color"] : []),
         ...(printer && printer.state !== "away" && printer.twoSided === false && e.sides !== "one-sided" ? ["print.no_two_sided"] : []),
