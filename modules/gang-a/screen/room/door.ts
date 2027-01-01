@@ -4,7 +4,7 @@
  */
 // ---- Facts, rules and presses ----
 export { settings, type Doubt, type Settings } from "../../contract/messages/api.ts";
-export type { Evidence, EvidenceSitting, EvidenceUnit } from "../../contract/rules/evidence.ts";
+export type { Evidence, EvidenceFilm, EvidenceSitting, EvidenceUnit } from "../../contract/rules/evidence.ts";
 export { inkOn, pupilColours } from "../colour.ts";
 export type { Desk } from "../desk.ts";
 export { compared, lostList, roll, toolSays, waitingFor, type Face } from "../frame.ts";

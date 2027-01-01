@@ -2,14 +2,15 @@
  * The shaft of days: what the LMS has of this pupil since the homework was given (R95), beside the lines he is at. Its floor is the lesson on which it was
  * given, each later day lies a shelf higher, a test is a plate, and on it lie the numbers that are wrong and those that wait for his marking. It stands on the
  * bench and is as high as what there is; with little on it all is larger.
+ * A pre-study film (R97) stands on the shelf of its day as a piece of dark film; what was read of the films is said at the line that asked for one (films.ts).
  * Rule: it says what was read and as of when. It never says that something was not done, ticks nothing, proposes nothing, and no line is tied to a test.
  */
 import { type Child, h, key, type Node0, sign } from "../kit.ts";
-import type { Desk, Evidence, EvidenceSitting, EvidenceUnit, OpenJob } from "./door.ts";
+import { BESIDE, filmsSay } from "./films.ts";
+import { date, dayOf, timeOf, weekday } from "./when.ts";
+import type { Desk, Evidence, EvidenceFilm, EvidenceSitting, EvidenceUnit, OpenJob } from "./door.ts";
 import type { Spot } from "./pages/all.ts";
 
-/** Below this the shaft has no place beside the paper and lies on it, under the lines. */
-const BESIDE = 1000;
 const CLIP = "M8 12.5l6.2-6.2a3 3 0 0 1 4.3 4.3l-8.2 8.2a5 5 0 0 1-7.1-7.1L11 4";
 const DAY_MS = 864e5;
 /** So much larger than the text of the page it may be drawn where there is room, tried from the largest. */
@@ -17,17 +18,6 @@ const LARGER = [1.4, 1.32, 1.24, 1.16, 1.08, 1];
 
 // ---- Words ----------------------------------------------------------------------------------------------------------------------------------
 
-const inWords = (desk: Desk, day: string, o: Intl.DateTimeFormatOptions): string => { const at = Date.parse(`${day}T00:00:00Z`); return Number.isNaN(at) ? day : new Intl.DateTimeFormat(desk.settings.language === "ko" ? "ko-KR" : "en-GB", { ...o, timeZone: "UTC" }).format(at); };
-const weekday = (desk: Desk, day: string): string => inWords(desk, day, { weekday: "short" }), date = (desk: Desk, day: string): string => inWords(desk, day, { month: "short", day: "numeric" });
-/** Put together here, so that no browser sets a comma or a gap of its own. */
-const dayOf = (desk: Desk, day: string): string => (desk.settings.language === "ko" ? `${date(desk, day)}(${weekday(desk, day)})` : `${weekday(desk, day)} ${date(desk, day)}`);
-/** The time of a reading as the clock of the lesson has it; its day too when that is another one. */
-function timeOf(desk: Desk, utc: string): string {
-  const at = Date.parse(utc);
-  if (Number.isNaN(at)) return desk.word("not_known");
-  const here = new Date(at + 9 * 36e5).toISOString(), day = here.slice(0, 10);
-  return day === desk.board?.day ? here.slice(11, 16) : `${dayOf(desk, day)} ${here.slice(11, 16)}`;
-}
 interface Place { no: string; step: string; title: string; /** What tells it from another unit of the same number: its title, or its book where the title is the same too. */ which: string }
 /** The sections by the names he writes himself: "1-2" where the board has 1.2. */
 function placesOf(desk: Desk, pupil: string): ReadonlyMap<string, Place> {
@@ -72,19 +62,22 @@ const linesOf = (s: string, px: number, wide: number): number => Math.max(1, Mat
 function rowsFor(chunks: readonly number[], wide: number, gap: number): number { let rows = chunks.length ? 1 : 0, x = 0; for (const c of chunks) { if (x > 0 && x + c > wide) { rows++; x = 0; } x += c + gap; } return rows; }
 
 interface Lift { s: EvidenceSitting; name: Place; /** The name of the section takes both lines of the plate. */ long: boolean; foot: string; named: boolean; span: number; high: number }
-interface Shelf { id: string; day: string; label: boolean; base: boolean; lifts: Lift[]; feet: boolean; high: number; /** Air for the days without a plate between this shelf and what lies under it. */ under: number }
+/** A pre-study film: its name whole, whatever unit it may be of. */
+interface FilmLift { film: EvidenceFilm; /** What it is, with the day where the shelf does not name it, and the mark of the LMS where it has one. */ over: string; foot: string; span: number; high: number }
+interface Shelf { id: string; day: string; label: boolean; base: boolean; lifts: (Lift | FilmLift)[]; feet: boolean; high: number; /** Air for the days without a plate between this shelf and what lies under it. */ under: number }
 const ballsOf = (desk: Desk, s: EvidenceSitting, z: Sizes, text: number): number[] => [...s.wrong.map(() => z.ball), ...(s.wrong_unlisted ? [z.ball + z.gap + 14 + ems(desk.word("hw_without_number")) * text] : []), ...s.unmarked.map((_, i) => (i === s.unmarked.length - 1 ? z.ball + z.gap + 14 + ems(desk.word("hw_yours_to_mark")) * text : z.ball))];
 
 /** From the top: what has no day, then the newest day down to the oldest; and those of the lesson day itself, for below the floor. */
 function shelvesOf(desk: Desk, e: Evidence, places: ReadonlyMap<string, Place>, cols: number, wide: number, z: Sizes, text: number): { up: Shelf[]; base: Shelf[] } {
   const named = new Set([...e.units.flatMap((u) => [...u.sittings, ...u.on_the_day]), ...(e.named ?? [])]), twins = new Map<string, number>(), all: Shelf[] = [];
   for (const s of e.sittings) { const k = s.section?.key ?? s.label; twins.set(k, (twins.get(k) ?? 0) + 1); }
-  const days = [...new Set(e.sittings.map((s) => s.day ?? ""))].sort((a, b) => (a === "" ? -1 : b === "" ? 1 : b.localeCompare(a)));
+  const films = e.films?.list ?? [], days = [...new Set([...e.sittings.map((s) => s.day ?? ""), ...films.map((f) => f.on)])].sort((a, b) => (a === "" ? -1 : b === "" ? 1 : b.localeCompare(a)));
   for (const day of days) {
-    let row: Lift[] = [], used = 0, n = 0;
+    let row: (Lift | FilmLift)[] = [], used = 0, n = 0;
     const close = (): void => { if (!row.length) return; const feet = row.some((l) => l.foot !== ""); all.push({ id: `${day || "none"}:${n}`, day, label: n === 0, base: day === e.given_on, lifts: row, feet, high: Math.max(...row.map((l) => l.high)) + z.rail + (feet ? z.foot : 0) + z.air, under: 0 }); n++; row = []; used = 0; };
+    const at = (span: number): number => span * wide + (span - 1) * z.between - 6;
     for (const s of e.sittings.filter((x) => (x.day ?? "") === day)) {
-      const name = nameOf(desk, s, places), foot = footOf(desk, s, twins.get(s.section?.key ?? s.label) ?? 1), balls = ballsOf(desk, s, z, text), at = (span: number): number => span * wide + (span - 1) * z.between - 6;
+      const name = nameOf(desk, s, places), foot = footOf(desk, s, twins.get(s.section?.key ?? s.label) ?? 1), balls = ballsOf(desk, s, z, text);
       // What the plate has for its name, beside the number and, where that is too narrow, under it.
       const under = (span: number): number => at(span) - 30 - text * (countOf(s).rest > 0 ? 6 : 3.6), beside = (span: number): number => under(span) - (name.no ? text * (0.95 * name.no.length + 0.4) : 0) - (named.has(s.key) ? text * 1.3 : 0);
       // Many wrong ones, a long word below it or a long name take the room of two plates.
@@ -92,6 +85,12 @@ function shelvesOf(desk: Desk, e: Evidence, places: ReadonlyMap<string, Place>, 
       const tall = Math.round(text * 1.15 * (name.no ? (lines > 1 ? Math.min(3, linesOf(name.step, text, under(span))) - 1 : 0) : lines > 2 ? 1 : 0));
       if (used + span > cols) close();
       row.push({ s, name, long: lines > 1, foot, named: named.has(s.key), span, /* Without a marble the back of the plate needs the air: it stands higher than its front. */ high: (rowsFor(balls, at(span), z.gap) * (z.ball + z.gap) || Math.round(text * .7)) + z.plate + tall }); used += span;
+    }
+    for (const film of films.filter((x) => x.on === day)) {
+      const foot = film.on_the_day ? desk.word("hw_film_maybe_before") : "", lines = (s: string, span: number): number => linesOf(s, text, at(span) - text * 3), span = cols > 1 && (lines(film.name, 1) > 2 || ems(foot) * text > at(1)) ? 2 : 1;
+      if (used + span > cols) close();
+      const over = [desk.word("hw_film"), n > 0 && date(desk, film.on), film.looked_at && desk.word("hw_film_marked")].filter(Boolean).join(" · ");
+      row.push({ film, over, foot, span, high: Math.round(text * .7) + Math.max(z.plate, Math.round(text * (.7 + 1.15 * (lines(over, span) + lines(film.name, span))))) }); used += span;
     }
     close();
   }
@@ -126,14 +125,26 @@ function liftOf(desk: Desk, l: Lift, body: Body, z: Sizes): Node0 {
       of > 0 ? h("span", { key: "count", class: "d-count" }, h("b", null, `${s.right}/${of}`), h("small", null, w(rest > 0 ? "hw_right_of_marked" : "hw_right"))) : s.total === 0 && h("span", { key: "count", class: "d-count" }, h("small", null, w("hw_no_count")))),
     foot !== "" && h("small", { key: "foot", class: "d-foot", css: { height: `${z.foot}px` } }, foot));
 }
+/** Dark and with its holes, so that it is no test and has no count; the mark is said only where it is known. */
+const filmOf = (desk: Desk, l: FilmLift, body: Body, z: Sizes): Node0 => {
+  const { film, over, foot } = l, name = film.name || desk.word("hw_film_no_name");
+  return h("div", { key: `film:${film.key}`, class: "d-lift", role: "img", "aria-label": [desk.word("hw_film"), name, dayOf(desk, film.on), film.looked_at && desk.word("hw_film_marked"), foot].filter(Boolean).join(", "), css: { "--span": l.span } },
+    h("div", { class: "d-film", ...body("plate", `film:${film.key}`, { "data-c": "ink", "data-z": "dayplate" }) }, h("small", null, over), h("b", null, whole(name))),
+    foot !== "" && h("small", { key: "foot", class: "d-foot", css: { height: `${z.foot}px` } }, foot));
+};
 const shelfOf = (desk: Desk, x: Shelf, body: Body, z: Sizes): Child =>
   h("div", { key: x.id, class: ["d-shelf", x.feet && "feet"].filter(Boolean).join(" "), role: "group", "aria-label": x.day ? dayOf(desk, x.day) : desk.word("hw_day_unknown"), css: { height: `${x.high}px`, "margin-bottom": `${x.under}px` } },
     h("span", { class: "d-day" }, x.label && !x.base && (x.day ? [h("b", null, weekday(desk, x.day)), h("small", null, date(desk, x.day))] : h("small", null, desk.word("hw_day_unknown")))),
-    h("div", { class: "d-lifts" }, x.lifts.map((l) => liftOf(desk, l, body, z))), h("i", { class: "d-rail", ...body("rail", `rail:${x.id}`) }));
+    h("div", { class: "d-lifts" }, x.lifts.map((l) => ("film" in l ? filmOf(desk, l, body, z) : liftOf(desk, l, body, z)))), h("i", { class: "d-rail", ...body("rail", `rail:${x.id}`) }));
 
+/** Units of which the lines ask only for a preview or a film: there is nothing to solve, and "not on the LMS" would be read as said of the film. */
+function onlyAhead(job: OpenJob): ReadonlySet<string> {
+  const tabs = (job.answer?.content as { tabs?: readonly { unit_key: string | null; hows: readonly string[] }[] } | undefined)?.tabs ?? [], ahead = (hows: readonly string[]): boolean => hows.every((x) => x === "preview" || x === "preview_video");
+  return new Set(tabs.flatMap((t) => (t.unit_key !== null && tabs.every((x) => x.unit_key !== t.unit_key || ahead(x.hows)) ? [t.unit_key] : [])));
+}
 /** The units that the homework itself names and that the LMS has nothing of since. With an older time or a list that is not whole, just that is said, and never that something was not done. */
-function absentOf(desk: Desk, e: Evidence, places: ReadonlyMap<string, Place>, body: Body, paper: boolean): { node: Node0; /** What is on it, line by line, so that its height is known. */ lines: string[] } | null {
-  const none = e.units.filter((u) => u.sittings.length === 0);
+function absentOf(job: OpenJob, e: Evidence, places: ReadonlyMap<string, Place>, body: Body, paper: boolean): { node: Node0; /** What is on it, line by line, so that its height is known. */ lines: string[] } | null {
+  const { desk } = job, ahead = onlyAhead(job), none = e.units.filter((u) => u.sittings.length === 0 && !ahead.has(u.key));
   if (!none.length || e.as_of === null) return null;
   const line = (u: EvidenceUnit): { key: string; name: string; more: string } => { const at = places.get(u.key), name = at ? [at.no, [at.which || (at.step ? "" : at.title), at.step].filter(Boolean).join(", ")].filter(Boolean).join(" ") : u.title || desk.word("hw_unnamed_unit"); return { key: u.key, name, more: [u.on_the_day.length > 0 && desk.word("hw_one_that_day"), u.before && desk.word("hw_last_before", { day: dayOf(desk, u.before) })].filter(Boolean).join(" · ") }; };
   const all = none.map(line), head = `${desk.word("hw_named")}, `, says = e.whole ? desk.word("hw_not_there", { at: timeOf(desk, e.as_of) }) : desk.word("hw_not_shown_here");
@@ -151,33 +162,48 @@ function faultOf(desk: Desk, e: Evidence | undefined): string {
   return all.filter(Boolean).join(" ");
 }
 
+/** What the shelves do not say of the films: that none was seen or nothing is known; else what limits those that stand there, and their own "as of" where it is another than that of the tests. */
+function filmsAt(desk: Desk, e: Evidence | undefined): string {
+  if (!e?.films) return "";
+  if (!e.films.list.length || e.films.as_of === null) {
+    // The hour above holds for both where both were read then. A row breaks between two things said, never within one.
+    const says = filmsSay(desk, e)!, above = e.as_of === null ? "" : desk.word("hw_as_of", { at: timeOf(desk, e.as_of) });
+    return [says.head, ...says.more.filter((x) => x !== above)].filter((x) => typeof x === "string").map((x) => x.replaceAll(" ", "\u00a0")).join(" · ");
+  }
+  const f = e.films, at = timeOf(desk, e.films.as_of), copy = f.copy === true && e.copy !== true, own = copy || e.as_of === null || at !== timeOf(desk, e.as_of);
+  return [own && desk.word("hw_films_as_of", { at }), f.failed && desk.word("hw_film_failed_newer"), copy && desk.word("hw_film_copy"), f.more && desk.word("hw_film_more")].filter((x) => typeof x === "string").map((x) => x.replaceAll(" ", "\u00a0")).join(" · ");
+}
+
+const filmsHigh = (apart: string, text: number, inner: number): number => (apart ? Math.round(linesOf(apart, text, inner) * text * 1.4) : 0);
+
 /** All of it in one size of its letters: the shelves, what hangs at the head, and how high it stands. */
 function planOf(job: OpenJob, e: Evidence | undefined, places: ReadonlyMap<string, Place>, body: Body, fault: string, wide: number, high: number, text: number) {
   const { desk } = job, z = sizes(text), inner = wide - 2 * z.pad, room = inner - z.day, cols = Math.max(1, Math.floor((room + z.between) / (z.least + z.between))), one = Math.floor((room - (cols - 1) * z.between) / cols);
   const { up, base } = e ? shelvesOf(desk, e, places, cols, one, z, text) : { up: [], base: [] };
-  const nothing = e !== undefined && e.as_of !== null && e.whole && e.given_on !== "" && up.length === 0, floor = e !== undefined && e.given_on !== "", absent = e ? absentOf(desk, e, places, body, !nothing) : null;
+  const nothing = e !== undefined && e.as_of !== null && e.whole && e.given_on !== "" && !up.some((x) => x.lifts.some((l) => "s" in l)), floor = e !== undefined && e.given_on !== "", absent = e ? absentOf(job, e, places, body, !nothing) : null;
   // A note under the lowest shelf stands clear of the depth of the floor.
   const low = floor && up.some((x) => x.feet) ? Math.round(text * 1.6) : 0;
   // What hangs at the head takes its room first, then the floor; the shelves get what is left.
-  const rest = 2 * z.pad + z.head + (fault ? linesOf(fault, text, inner - 40) * text * 1.3 + 36 + (up.length || nothing ? 0 : text * 1.6) : 0) + (absent ? absent.lines.reduce((n, l) => n + linesOf(l, text, inner - 28), 0) * text * 1.4 + 26 : 0) + (nothing ? text * 6.6 : 0) + (floor ? z.floor : 0) + low, free = high - rest, all = heightOf([...up, ...base]);
+  const rest = 2 * z.pad + z.head + filmsHigh(filmsAt(desk, e), text, inner) + (fault ? linesOf(fault, text, inner - 40) * text * 1.3 + 36 + (up.length || nothing ? 0 : text * 1.6) : 0) + (absent ? absent.lines.reduce((n, l) => n + linesOf(l, text, inner - 28), 0) * text * 1.4 + 26 : 0) + (nothing ? text * 6.6 : 0) + (floor ? z.floor : 0) + low, free = high - rest, all = heightOf([...up, ...base]);
   return { z, cols, one, up, base, absent, nothing, floor, low, free, fits: all <= free, high: Math.round(rest + Math.min(all, free)) };
 }
 function shaft(job: OpenJob, at: { wide: number; high: number; text: number; colour: string }, beside: boolean): Node0 {
   const { desk } = job, w = (c: string, fill?: Record<string, string | number>): string => desk.word(c, fill), body = beside ? SOLID : FLAT;
-  const e = job.beside?.["evidence"] as Evidence | undefined, loads = !e && (job.answer === undefined || job.answer.code === "reading"), places = placesOf(desk, job.pupil), fault = loads ? "" : faultOf(desk, e), given = e?.given_on ?? "";
+  const e = job.beside?.["evidence"] as Evidence | undefined, loads = !e && (job.answer === undefined || job.answer.code === "reading"), places = placesOf(desk, job.pupil), fault = loads ? "" : faultOf(desk, e), given = e?.given_on ?? "", apart = filmsAt(desk, e);
   const plan = (text: number): ReturnType<typeof planOf> => planOf(job, e, places, body, fault, at.wide, beside ? at.high : Infinity, text), plain = plan(at.text);
   // Larger only while it all fits, and while two plates still stand side by side where they did.
   const k = (beside ? LARGER : [1]).find((x) => { const p = plan(at.text * x); return p.fits && p.cols >= Math.min(2, plain.cols); }) ?? 1, { z, one, up, base, absent, nothing, floor, low, free, high } = k === 1 ? plain : plan(at.text * k), text = at.text * k;
   const turns = turnsOf([...up, ...base], free), turn = Math.min(Number(job.typed.get("days_turn") ?? 0), turns.length - 1), now = turns[turn]!, later = turns.slice(turn + 1).flat().reduce((n, x) => n + x.lifts.length, 0), draw = (x: Shelf): Child => shelfOf(desk, x, body, z);
   return h("section", { key: "days", class: beside ? "d-shaft" : "d-shaft on-paper", "aria-label": given ? w("hw_since", { day: dayOf(desk, given) }) : w("hw_since_homework"), css: { "--text": `${text}px`, "--d-day": `${z.day}px`, "--d-one": `${one}px`, "--d-between": `${z.between}px`, "--d-ball": `${z.ball}px`, "--d-plate": `${z.plate}px`, "--d-floor": `${z.floor}px`, ...(beside ? { width: `${at.wide}px`, height: `${turns.length > 1 ? at.high : high}px` } : {}) }, ...body("shaft", "shaft", { "data-c": at.colour, "data-z": "daypanel" }) },
-    h("header", { key: "head", class: "d-head", css: beside ? { height: `${z.head}px` } : {} }, h("h3", null, given ? w("hw_since", { day: dayOf(desk, given) }) : w("hw_since_homework")),
+    h("header", { key: "head", class: "d-head", css: beside ? { height: `${z.head + filmsHigh(apart, text, at.wide - 2 * z.pad)}px` } : {} }, h("h3", null, given ? w("hw_since", { day: dayOf(desk, given) }) : w("hw_since_homework")),
       h("p", { role: "status" }, loads ? w("hw_lms_reading") : e?.as_of && [h("b", null, w("hw_as_of", { at: timeOf(desk, e.as_of) })), e.copy && ` · ${w("hw_a_copy")}`]),
+      apart && h("p", { key: "films" }, h("b", null, apart)),
       turns.length > 1 && key({ id: "days:turn", press: () => { job.typed.set("days_turn", String(later > 0 ? turn + 1 : 0)); desk.touch(); }, class: "d-turn", z: "dayplate" }, h("span", null, later > 0 ? w("hw_earlier_n", { n: later }) : w("hw_newest")))),
     fault !== "" && h("p", { key: "fault", class: "d-fault", ...body("note", "fault", { "data-z": "daynote" }) }, fault), absent?.node,
-    h("div", { key: "way", class: "d-way", css: { "padding-bottom": `${beside ? low : 0}px` } }, nothing && h("p", { key: "nothing", class: "d-nothing" }, h("b", null, w("hw_nothing_since", { at: timeOf(desk, e!.as_of!) })), h("span", null, w("hw_maybe_paper"))),
+    h("div", { key: "way", class: "d-way", css: { "padding-bottom": `${beside ? low : 0}px` } }, nothing && h("p", { key: "nothing", class: "d-nothing" }, h("b", null, w(e!.films ? "hw_no_work_since" : "hw_nothing_since", { at: timeOf(desk, e!.as_of!) })), h("span", null, w("hw_maybe_paper"))),
       now.filter((x) => !x.base).map(draw)),
     floor && h("div", { key: "floor", class: "d-floor", ...body("floor", "floor") }, h("b", null, dayOf(desk, given)), h("span", null, w("hw_given_that_day"))),
-    now.some((x) => x.base) && h("div", { key: "base", class: "d-base" }, h("p", { class: "d-that-day" }, w("hw_on_lesson_day")), now.filter((x) => x.base).map(draw)));
+    now.some((x) => x.base) && h("div", { key: "base", class: "d-base" }, h("p", { class: "d-that-day" }, w(now.some((x) => x.base && x.lifts.some((l) => "film" in l)) ? "hw_of_lesson_day" : "hw_on_lesson_day")), now.filter((x) => x.base).map(draw)));
 }
 
 /** Beside paper and machine, as high as both. */

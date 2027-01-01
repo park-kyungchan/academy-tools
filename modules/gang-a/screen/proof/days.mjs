@@ -3,6 +3,8 @@
  *
  *   node screen/proof/days.mjs <gang-a.html> <pictures> <state>:<width>x<height>:<en|ko>[:dark][:drawn][:real] ...      real: six pupils, titles as long as those of a book
  *   node screen/proof/days.mjs <gang-a.html> <pictures> typing      a reading ends while he types a reason: the time is new, his words and the caret stay
+ *   node screen/proof/days.mjs <gang-a.html> <pictures> films:<width>x<height> ...      one check worked through with a film that comes meanwhile: no key and no line moves (R97)
+ *   `:top` leaves the paper of a phone at its first line; without it the picture is of its end; `:end` does so on a wide page
  *
  * The states are those of transport/invented-evidence.ts. On the PC: tools/pc-browser.sh <worktree> <pictures> days.mjs '{page}' '{pictures}' list:1920x1080:ko
  */
@@ -35,7 +37,7 @@ async function open(name, state, [w, h], lang, { dark = false, drawn = false, re
 const faults = (p) => p.evaluate(() => {
   const out = [], near = document.querySelector("dialog.near"), W = document.documentElement.clientWidth, H = document.documentElement.clientHeight, box = (e) => e.getBoundingClientRect(), shaft = near.querySelector(".d-shaft"), S = box(shaft), paper = shaft.classList.contains("on-paper");
   if (document.documentElement.scrollWidth > W) out.push("sideways");
-  for (const e of near.querySelectorAll(".d-shaft :is(b, small, span, p, h3, em, li), .hw-tab-text, .hw-stamp b, .hw-note, .hw-excuse span")) { const r = box(e); if (!r.width || getComputedStyle(e).display === "inline") continue; if (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 5) out.push(`cut: ${e.textContent.slice(0, 50)}`); }
+  for (const e of near.querySelectorAll(".d-shaft :is(b, small, span, p, h3, em, li), .hw-tab-text, .hw-stamp b, .hw-note, .d-brief, .d-reel :is(b, small), .hw-excuse span")) { const r = box(e); if (!r.width || getComputedStyle(e).display === "inline") continue; if (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 5) out.push(`cut: ${e.textContent.slice(0, 50)}`); }
   for (const e of near.querySelectorAll(".d-shaft *")) { const r = box(e); if (r.width && (r.left < S.left - 5 || r.right > S.right + 5 || r.bottom > S.bottom + 5)) out.push(`leaves the shaft: ${e.className || e.tagName} ${e.textContent.slice(0, 30)}`); }
   if (!paper) {
     if (S.bottom > H - 26) out.push(`the shaft ends at ${S.bottom} of ${H}`);
@@ -48,7 +50,7 @@ const faults = (p) => p.evaluate(() => {
 async function one(spec) {
   const [state, size, lang, ...more] = spec.split(":"), name = spec.replaceAll(":", "-"), { p, c } = await open(name, state, size.split("x").map(Number), lang, { dark: more.includes("dark"), drawn: more.includes("drawn"), real: more.includes("real") });
   for (const f of await faults(p)) wrong(name, f);
-  if (await p.locator(".d-shaft.on-paper").count()) await p.evaluate(() => { const i = document.querySelector(".near .inside"); i.scrollTop = i.scrollHeight - i.clientHeight; });
+  if (more.includes("end") || (!more.includes("top") && await p.locator(".d-shaft.on-paper").count())) await p.evaluate(() => { const i = document.querySelector(".near .inside"); i.scrollTop = i.scrollHeight - i.clientHeight; });
   await p.screenshot({ path: join(pictures, `${name}.jpg`), type: "jpeg", quality: 84, timeout: 60000 }); await c.close();
 }
 async function typing() {
@@ -60,7 +62,25 @@ async function typing() {
   if (!after.has || after.value !== before.value || String(after.caret) !== String(before.caret) || after.torn !== before.torn || after.edits !== before.edits) wrong("typing", "a reading touched what he typed");
   await c.close();
 }
+/** He opens the check, tears a line, a reading ends with a film, he stamps: where each key and line stood before, there it stands after, and the stamps are in sight. */
+async function films(size) {
+  const name = `films-${size}`, { p, c } = await open(name, "film_never", size.split("x").map(Number), "ko", { drawn: true });
+  const where = () => p.evaluate(() => Object.fromEntries([...document.querySelectorAll('.near :is([data-press^="grade:"], [data-press="hw:excuse"], [data-press^="tab:"], .d-reel)')].map((e) => { const r = e.getBoundingClientRect(); return [e.dataset.press ?? "reel", [r.left, r.top, r.width, r.height].map(Math.round).join()]; })));
+  const seen = () => p.evaluate(() => [...document.querySelectorAll('.near [data-press^="grade:"]')].every((e) => { const r = e.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height * 0.7); return r.bottom <= document.documentElement.clientHeight && e.contains(at); }));
+  const shot = (n) => p.screenshot({ path: join(pictures, `walk-${size}-${n}.jpg`), type: "jpeg", quality: 84 }), says = () => p.locator(".d-reel").first().innerText(), first = await where();
+  // The hour of the invented day, so that each reading is one after the homework.
+  await p.evaluate(() => { let n = 0; gangA.service.now = () => `2027-01-11T09:45:${String(++n).padStart(2, "0")}Z`; });
+  await p.locator('[data-press="tab:1"]').click(); await p.waitForTimeout(500); const before = await where(), told = [await says()]; await shot(1); if (Object.keys(first).some((k) => /^(grade|hw)/.test(k) && first[k] !== before[k])) wrong(name, "a torn line moved a key of the machine");
+  for (const state of ["film_failed", "film_none", "film_marked"]) {
+    const was = await says(); await p.evaluate(async (s) => { gangA.service.evidence = s; await gangA.service.read("p-invented-1", true); }, state);
+    await p.waitForFunction((x) => document.querySelector(".d-reel").innerText !== x, was); told.push(await says());
+    const now = await where(); if (JSON.stringify(now) !== JSON.stringify(before)) wrong(name, `${state} moved: ${Object.keys(before).filter((k) => before[k] !== now[k]).map((k) => `${k} ${before[k]} -> ${now[k]}`).join("; ")}`);
+    if (!await seen()) wrong(name, `${state}: a stamp is not in sight`);
+  }
+  await p.waitForTimeout(1200); await shot(2); await p.locator('[data-press="grade:3"]').click(); await p.waitForFunction(() => document.querySelector('.near [data-press="grade:3"]').classList.contains("stands")); await p.waitForTimeout(8000); await shot(3);
+  console.log(name, JSON.stringify(told), "foot:", JSON.stringify((await p.locator(".near .foot").innerText()).slice(0, 80)), "torn:", await p.locator(".hw-tab.torn").count()); await c.close();
+}
 // Side by side, for each picture waits longest for the software that draws it.
-const all = [...wanted], work = async () => { for (let s; (s = all.shift());) try { await (s === "typing" ? typing() : one(s)); } catch (e) { wrong(s, String(e).slice(0, 300)); } };
+const all = [...wanted], work = async () => { for (let s; (s = all.shift());) try { await (s === "typing" ? typing() : s.startsWith("films:") ? films(s.slice(6)) : one(s)); } catch (e) { wrong(s, String(e).slice(0, 300)); } };
 await Promise.all([1, 2, 3, 4].map(work));
 await browser.close(); console.log(`${wanted.length} looked at, ${bad} wrong`); process.exit(bad ? 1 : 0);

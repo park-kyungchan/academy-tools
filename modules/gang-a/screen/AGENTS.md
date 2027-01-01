@@ -22,6 +22,7 @@ This page is about the room. New work goes there and stands on the kit; the file
 | Front | kit/tell.ts | A pupil has the same row at the same height on every machine: white and standing out wants him, sunk is settled, empty is nothing or not known |
 | Doubts | room/doubts.ts | A section called done that is in doubt since takes the line under the name (`board.doubts`) |
 | Shaft of days | room/days.ts, kit/days.css | What the LMS has since the homework was given, beside its lines: the floor is that lesson, each later day a shelf, below the floor what was worked on the day itself. It says what was read and as of when, never that something was not done, and ties no test to a line (`job.beside.evidence`) |
+| Pre-study films | room/films.ts | What was read of the films (R97) is decided once, in `filmsSay`: at each line that asked for one a piece of film, dark with a film on it, blank without; the shaft and, on a phone, the head of the paper take the same words. It never says that none was uploaded |
 | Button | kit/button.ts | Yellow and raised is pressed; off lies sunk and says why |
 | Sheet, paper | kit/sheet.ts, kit/paper.ts | What he reads at work is real letters on paper, never a picture |
 | Bodies | kit/parts.ts, shapes.ts, glass.ts, scene.ts | The only files that know three.js |

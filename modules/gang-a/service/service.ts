@@ -88,10 +88,10 @@ export async function startService(s: ServiceSettings, parts: Parts = {}): Promi
 
   // ---- The parts ----
   const log = new WorkLog(join(s.state, "work.jsonl"), now), journal = await Journal.open(join(s.state, "taps.jsonl"), now), kept = await Kept.open(s.presses ?? join(s.state, "presses"), now);
-  const jobs = new Jobs({ store, ops, now: () => now().getTime(), dir: join(s.state, "views"), ready: (kind, input) => events.tell({ is: "job", kind, input }), results: (student) => results.rows.find((r) => r.student === student) ?? null });
+  const jobs = new Jobs({ store, ops, now: () => now().getTime(), dir: join(s.state, "views"), ready: (kind, input) => events.tell({ is: "job", kind, input }), results: (student) => results.rows.find((r) => r.student === student) ?? null, prestudy: (student) => results.prestudyOf(student) });
   const boards = new Boards(store, events, now), effects = new Effects(store, events, now, (e) => { log.end(e); jobs.changed(e); if (e.state === "refused" && WANTS_READING.has(e.reason)) results.want([e.subject], { first: true, fresh: true }); }, () => tellBeside());
   boards.onNext = (sc) => { beginPart(sc); tellBoard(sc); };
-  const results = new Results({ store, now: () => now().getTime(), ask: ops.results?.bind(ops), file: join(s.state, "results.json"), write: writeWhole, read: (student, more) => { tellBeside(); if (more) { jobs.changed({ student }); refresh(false, false, new Set()); } }, changed: () => tellBeside() });
+  const results = new Results({ store, now: () => now().getTime(), ask: ops.results?.bind(ops), films: ops.films?.bind(ops), filmsRead: (student) => jobs.filmsRead(student), file: join(s.state, "results.json"), write: writeWhole, read: (student, more) => { tellBeside(); if (more) { jobs.changed({ student }); refresh(false, false, new Set()); } }, changed: () => tellBeside() });
   const uncounted: ReadonlySet<string> | undefined = s.clinic_from_wrong_counts ? undefined : new Set(["clinic_from_wrong"]);
   const rules = new Rules(store, (n) => { own += n; }, uncounted), restored = new Restored({ store, kept, journal: s.journal, now });
   const teachers = [...new Set(Object.values(s.logins))];

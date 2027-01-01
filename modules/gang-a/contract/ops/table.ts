@@ -8,6 +8,7 @@
  * invented server of its tests, `first_use` = the teacher's first real use will show it (rule O5).
  */
 import { z } from "zod";
+import { BYTES, cutBytes, within } from "../bounds.ts";
 import type { EffectKind } from "../vocabulary.ts";
 
 /** What a call did to the world; `local` and `read` can be repeated freely. */
@@ -96,6 +97,59 @@ const found = z.looseObject({
 });
 const rendered = z.looseObject({ status: z.string(), pdfs: z.array(z.looseObject({ outputPath: z.string(), sha256: sha, pages: z.number().nullable() })) });
 const wasRendered = (a: { status: string }): Verdict => (a.status === "rendered" ? done : { is: "refused", code: `only_${a.status}` });
+
+const PRESTUDY_KEY_RE = /^[0-9]{1,32}$/;
+/** Parse an LMS two-digit-year day ("YY.MM.DD", optionally with time) into a calendar-valid YYYY-MM-DD, or null. */
+export function prestudyDay(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const m = /^(\d{2})\.(\d{2})\.(\d{2})(?:\s+\d{2}:\d{2}(?::\d{2})?)?$/.exec(raw.trim());
+  if (!m) return null;
+  const year = 2000 + Number(m[1]), month = Number(m[2]), dayNum = Number(m[3]);
+  if (month < 1 || month > 12 || dayNum < 1 || dayNum > 31) return null;
+  const d = new Date(Date.UTC(year, month - 1, dayNum));
+  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== dayNum) return null;
+  return `${year}-${m[2]}-${m[3]}`;
+}
+const prestudyKeyOf = (raw: unknown): string | null => {
+  const s = typeof raw === "string" ? raw.trim() : typeof raw === "number" && Number.isInteger(raw) && raw >= 0 ? String(raw) : "";
+  return PRESTUDY_KEY_RE.test(s) ? s : null;
+};
+export const prestudyFilmSchema = z.object({
+  key: within(BYTES.thing, 1),
+  on: day,
+  name: within(BYTES.title, 0),
+  looked_at: z.boolean(),
+});
+export const prestudyCutSchema = z.object({
+  at: z.string(),
+  copy: z.literal(true).optional(),
+  films: z.array(prestudyFilmSchema),
+  unreadable: z.number().int().min(1).optional(),
+});
+export type PrestudyFilm = z.infer<typeof prestudyFilmSchema>;
+export type PrestudyCut = z.infer<typeof prestudyCutSchema>;
+const prestudyRow = z.object({ prestudyKey: z.unknown().optional(), createDatetime: z.unknown().optional(), sunitName: z.unknown().optional() });
+const prestudyCompleted = z.object({ prestudyKey: z.unknown().optional() });
+const prestudyRaw = z.object({
+  mode: z.literal("list").optional(),
+  studentPrestudy: z.array(prestudyRow),
+  completed: z.array(prestudyCompleted).nullish(),
+  observedAt: z.string().optional(),
+});
+/** R97: cut a prestudy list answer to `{ at, films, unreadable? }`; no score, person name, sunitKey or file path passes. */
+export function cutPrestudy(raw: { studentPrestudy: readonly { prestudyKey?: unknown; createDatetime?: unknown; sunitName?: unknown }[]; completed?: readonly { prestudyKey?: unknown }[] | null | undefined; observedAt?: string | undefined }): PrestudyCut {
+  const doneKeys = new Set<string>();
+  for (const r of raw.completed ?? []) { const k = prestudyKeyOf(r.prestudyKey); if (k !== null) doneKeys.add(k); }
+  const films: PrestudyFilm[] = [];
+  let unreadable = 0;
+  for (const r of raw.studentPrestudy) {
+    const key = prestudyKeyOf(r.prestudyKey), on = prestudyDay(r.createDatetime);
+    if (key === null || on === null) { unreadable++; continue; }
+    films.push({ key, on, name: cutBytes(typeof r.sunitName === "string" ? r.sunitName.trim() : "", BYTES.title), looked_at: doneKeys.has(key) });
+  }
+  return { at: typeof raw.observedAt === "string" ? raw.observedAt : "", films, ...(unreadable > 0 ? { unreadable } : {}) };
+}
+const prestudyAnswer = prestudyRaw.transform((raw) => cutPrestudy(raw));
 
 /** The due notices for `dailyrecord.draft`. edu-ops leaves out an entry of another kind or state without a word (S/dailyrecord-g3.ts:715), so none is written. */
 export const memoryFile = z.strictObject({
@@ -462,6 +516,12 @@ const TABLE = {
     note: "His whole history into the cache in one run, so that a search can say what he has not met. Counts come back, no rows; days that are still unread stand in daysNotRead. Up to today always: it takes no end.",
   }),
   "read.sections": op({ command: "textbook-results", class: "read", input: student.extend({ course: digits, book: digits, fresh: z.boolean().optional() }), argv: (i) => ["textbook-results", i.student, `--course-key=${i.course}`, `--book-no=${i.book}`, "--items", ...(i.fresh ? ["--fresh"] : [])], answer: loose, seen: "used", source: "S/cli.ts:1754", timeoutS: 300, note: "Without `fresh` the cache may answer, and says so (cache.hit). At most 20 sections a call." }),
+  "read.prestudy": op({
+    command: "prestudy", class: "read", input: student.extend({ fresh: z.boolean().optional() }),
+    argv: (i) => ["prestudy", `--student-key=${i.student}`, "--status=all", "--json", ...(i.fresh ? ["--fresh"] : [])],
+    answer: prestudyAnswer, seen: "first_use", source: "S/cli.ts:2125", timeoutS: 120,
+    note: "Without `fresh` the cache may answer (10 min, S/cache.ts:440), and says so (cache.hit). Answer is cut to { at, films, unreadable? } with no score, person name, sunitKey or file path (R97).",
+  }),
   "read.catalog": op({ command: "catalog", class: "read", input: z.object({ book_code: code }), argv: (i) => ["catalog", `--book-code=${i.book_code}`], answer: loose, seen: "used", source: "S/cli.ts:2010", timeoutS: 90, note: "The structure of an edition, without a call to the LMS." }),
 } as const;
 
@@ -537,7 +597,7 @@ const DRIVE_BEFORE = /^(source_|gdrive_folders_config_|usage$|duplicate_option$|
 
 const envelope = z.looseObject({ ok: z.boolean(), status: z.string(), command: z.string().optional(), reasonCode: z.string().optional(), checked: z.unknown().optional(), cache: z.unknown().optional(), data: z.unknown().optional(), nothingWritten: z.boolean().optional() });
 const PROVEN_LIVE = z.looseObject({ hit: z.literal(false), source: z.literal("lms_live") });
-const REPORTS_CACHE: ReadonlySet<OpId> = new Set(["read.tests", "read.sections"]);
+const REPORTS_CACHE: ReadonlySet<OpId> = new Set(["read.tests", "read.sections", "read.prestudy"]);
 
 /** `<print>: <files> (<n> sheets)`, one for each (S/print.ts:889). Read whole or not at all, so that he is never asked about half of them. */
 function earlierOf(checked: unknown): EarlierPrint[] | null {
@@ -557,7 +617,7 @@ function membersOf(schema: z.ZodType, v: unknown): unknown {
   }
   if (def.element) return Array.isArray(v) ? v.map((x) => membersOf(def.element!, x)).filter((x) => x !== undefined) : undefined;
   // A form of several shapes, or of any members, names none that could be kept apart.
-  if (def.type === "union" || def.type === "record" || def.type === "unknown" || def.type === "any") return undefined;
+  if (def.type === "pipe" || def.type === "union" || def.type === "record" || def.type === "unknown" || def.type === "any") return undefined;
   return schema.safeParse(v).success ? v : undefined;
 }
 export function judge(id: OpId, e: Ended): Outcome {

@@ -105,9 +105,9 @@ test("T6 what no recording shows is named here, and nothing else is missing", ()
   // `refused`: there the plan or the draft refuses, before the effect. Drive has neither a plan nor a lock.
   expect(lacks.sort()).toEqual(["cism.save refused", "clinic.save refused", "drive.upload busy", "drive.upload drift", "drive.upload_class busy", "drive.upload_class drift", "exam.assign refused", "exam.pool_save refused", "exam.save refused", "print.apply refused", "studyreport.save refused"]);
   // Nobody ran these: their good answer is written by hand after the source.
-  expect(OP_IDS.filter((id) => !ran.some((r) => r.op === id && LOOKED_FOR(r))).sort()).toEqual(["item.answers", "item.rows", "paper.set", "pdf.items", "read.tests_fill"]);
+  expect(OP_IDS.filter((id) => !ran.some((r) => r.op === id && LOOKED_FOR(r))).sort()).toEqual(["item.answers", "item.rows", "paper.set", "pdf.items", "read.prestudy", "read.tests_fill"]);
   expect([...new Set(made.map((r) => `${r.op} ${r.meaning}`))].sort()).toEqual([
-    "clinic.plan cannot_tell", "clinic.reconcile cannot_tell", "exam.abandon refused", "item.answers ok", "item.rows ok", "item_bank.fill ok", "item_bank.find ok", "paper.search ok", "paper.set ok", "pdf.items ok", "print.at_printer ok", "print.printers ok", "read.tests_fill ok",
+    "clinic.plan cannot_tell", "clinic.reconcile cannot_tell", "exam.abandon refused", "item.answers ok", "item.rows ok", "item_bank.fill ok", "item_bank.find ok", "paper.search ok", "paper.set ok", "pdf.items ok", "print.at_printer ok", "print.printers ok", "read.prestudy ok", "read.tests_fill ok",
   ]);
   // The release of 2026-12-24 has none of them, whatever its other answers say.
   for (const id of NOT_INSTALLED) expect({ id, seen: describeOp(id).seen }).toEqual({ id, seen: "first_use" });

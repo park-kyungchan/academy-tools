@@ -32,10 +32,23 @@
 .k-key.d-turn { position: absolute; right: 16px; top: 14px; min-height: 48px; height: 48px; padding: 0 18px; }
 .d-shaft.on-paper { margin: 18px 0 6px; padding: 14px 16px; border-radius: 10px; }
 
+/* A pre-study film (R97): dark film with its holes at both sides, on the shelf of its day and at the line that asked for it. Without a film it is a blank one. */
+:is(.d-film, .d-reel) { position: relative; box-sizing: border-box; color: var(--p-paper); line-height: 1.15; padding: 6px 1.5em; }
+:is(.d-film, .d-reel)::before, :is(.d-film, .d-reel)::after { content: ""; position: absolute; top: 6px; bottom: 6px; width: .45em; background: linear-gradient(currentColor 50%, transparent 0) 0 0 / 100% .84em round; opacity: .85; } :is(.d-film, .d-reel)::before { left: .5em; } :is(.d-film, .d-reel)::after { right: .5em; }
+.d-film { min-height: var(--d-plate); display: grid; align-content: center; } .d-film b { font-weight: 700; overflow-wrap: anywhere; } .d-film small { font-size: var(--small); }
+/* Three rows from the start, whatever is known: a reading that ends moves no line under his finger. */
+.d-reel { margin: 0 40px 9px; min-height: calc(3.75em + 12px); line-height: 1.25; display: flex; flex-direction: column; justify-content: center; background: var(--p-ink); border-radius: 4px; word-break: keep-all; }
+.d-reel b { font-weight: 700; } .d-reel .d-reel-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .d-reel small { font-size: max(var(--small), .95em); }
+.d-reel.blank { background: none; color: var(--p-ink); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--p-ink) 45%, transparent); } .d-reel.blank::before, .d-reel.blank::after { opacity: .3; }
+@media (min-width: 1000px) { .d-reel { font-size: 1.1em; } }
+@media (max-width: 999px) { .d-reel { margin: 0 8px 9px; } }
+.d-brief { flex: 1 0 100%; box-sizing: border-box; margin-top: 2px; padding: 1px 0 1px .95em; background: linear-gradient(currentColor 55%, transparent 0) 0 0 / .42em .6em no-repeat round; font-size: max(var(--small), .95em); font-weight: 700; line-height: 1.15; word-break: keep-all; }
+
 /* ---- Drawn ---- */
 :is(html[data-look="bench"]:not(.k-solid) .d-shaft, .d-shaft.on-paper) {
   background: var(--bed); border-radius: 10px;
   & .d-plate { background: var(--p-plate); border-radius: 7px; box-shadow: inset 0 -3px 0 var(--shade), 3px 5px 6px var(--shade); }
+  & .d-film { background: var(--p-ink); border-radius: 5px; box-shadow: 3px 5px 6px var(--shade); }
   & .d-ball { --m: var(--p-bad); background: radial-gradient(circle at 34% 28%, color-mix(in srgb, var(--m) 30%, white) 0 8%, var(--m) 42%, color-mix(in srgb, var(--m) 72%, black)); box-shadow: 2px 3px 3px var(--shade); } & .d-ball.t-written { --m: var(--p-written); }
   & .d-rail { background: var(--p-metal); border-radius: 2px; box-shadow: 0 2px 3px var(--shade); } & .d-floor { background: var(--p-desk); border-radius: 5px; box-shadow: 0 4px 6px var(--shade); }
   & .d-fault, & .d-tag { background: var(--p-paper); border-radius: 3px; box-shadow: 0 3px 6px var(--shade); }

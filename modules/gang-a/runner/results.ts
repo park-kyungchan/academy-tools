@@ -7,8 +7,9 @@ import { z } from "zod";
 import { canonical } from "../contract/canonical.ts";
 import type { Call } from "../contract/job/kind.ts";
 import { sectionStateKey, studentBookKey } from "../contract/keys.ts";
-import type { Outcome } from "../contract/ops/table.ts";
+import { prestudyCutSchema, type Outcome, type PrestudyFilm } from "../contract/ops/table.ts";
 import { addDays } from "../contract/rules.ts";
+import { hasPreviewVideo, PRESTUDY_DAYS } from "../contract/rules/evidence.ts";
 import { bookKey, Books, type Course, type Edition } from "../contract/store/books.ts";
 import { asTest, fromResults, placeOf, testLabel, type FromResults, type Known, type SectionRow, type TestRow } from "../contract/store/from-results.ts";
 import { dayIn, keyOf } from "../contract/store/making.ts";
@@ -16,10 +17,13 @@ import type { Batch, StoredObject } from "../contract/store/memory.ts";
 import type { Log } from "./log.ts";
 import type { RunnerStore, StoreRead, StoreReadAnswer } from "./store.ts";
 
+export type PrestudyResult = { at: string; copy?: true; films: PrestudyFilm[]; unreadable?: number } | { code: string };
 /** `code`: why it is not the whole. `differs`: tests whose marks there are not ours; the store keeps its own. */
 /** `kept`: how many batches of this reading the store did not have yet. `tests`: how many different sittings they read, answered or completed. */
 export interface ResultsAnswer { at: string; code?: string; differs: FromResults["differs"]; kept: number; tests: number; copy?: true; /** Something that the LMS names did not come with this reading and is not in the store. */ part?: true }
 export interface ResultsAsk { student: string; /** His books there, by course and number: the service knows them. */ books: readonly { course: string; book: string }[]; fresh?: boolean | undefined }
+export interface FilmsAsk { student: string; fresh?: boolean | undefined }
+export type FilmsAnswer = PrestudyResult | { none: true };
 /**
  * How far a pupil is read. `since`: the next reading begins here. `gapless`: every day from his first on was read. `last`: the newest test
  * that a reading kept; when the store has it no longer, it came back from a dump and nothing of this holds.
@@ -123,6 +127,19 @@ export class Results {
       if (!(e instanceof Stopped)) throw e;
       log("results_not_read", { code: e.code });
       return { at, code: e.code, differs, kept: put.n, tests: put.sittings.size };
+    }
+  }
+
+  /** R97: read apart from R94, so a film call never holds a reading back or turns it into a failure. Never throws. */
+  async films(q: FilmsAsk): Promise<FilmsAnswer> {
+    try {
+      const { store, now } = this.p, at = `${new Date(now()).toISOString().slice(0, 19)}Z`, day = dayIn(at);
+      const lms = textOf(store.get("student", q.student)?.props["student_id"]);
+      if (lms === "") return { code: "not_known_there" };
+      if (!this.#wantsFilm(q.student, day)) return { none: true };
+      return await this.#readPrestudy(lms, at, q.fresh);
+    } catch {
+      return { code: "read_failed" };
     }
   }
 
@@ -261,6 +278,31 @@ export class Results {
     for (const c of courses) add(books.ofCourse(c));
     for (const t of tests) { const no = textOf(t.paper_no); if (no !== "" && ![...found.values()].some((e) => e.units.some((u) => u.paper === no))) add(books.ofPaper(no)); }
     return [...found.values()];
+  }
+  /** R97: read apart from R94, same rank and fresh; failure never changes the R94 reading. */
+  async #readPrestudy(lms: string, fallbackAt: string, fresh?: boolean): Promise<PrestudyResult> {
+    try {
+      await this.p.quiet();
+      const o = await this.p.ask({ op: "read.prestudy", input: { student: lms, ...(fresh ? { fresh: true } : {}) } });
+      if (o.is !== "ok") return { code: o.code };
+      const r = prestudyCutSchema.safeParse(o.data);
+      if (!r.success) return { code: "read_failed" };
+      return {
+        at: r.data.at || fallbackAt,
+        ...(o.copy === true ? { copy: true as const } : {}),
+        films: r.data.films,
+        ...(r.data.unreadable !== undefined && r.data.unreadable > 0 ? { unreadable: r.data.unreadable } : {}),
+      };
+    } catch {
+      return { code: "read_failed" };
+    }
+  }
+  /** A film costs the LMS five to eight calls, so it is asked for only while a homework that wants one waits for its check. */
+  #wantsFilm(student: string, day: string): boolean {
+    try {
+      const rows = this.p.store.fn("sql_homework_results", { student }) as { given_on: string; source: string; state: string; parts: string }[];
+      return rows.some((r) => r.state === "given" && r.source === "" && r.given_on >= addDays(day, -PRESTUDY_DAYS) && hasPreviewVideo(r.parts));
+    } catch { return false; } // the reading of R94 never fails by it
   }
   /** Null: he has never been in a class yet, so nobody knows from when on his days would be whole. */
   #firstDay(student: string, day: string): string | null {
