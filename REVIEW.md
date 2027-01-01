@@ -6,7 +6,7 @@ For the one reviewer session of a pull request (and for the automatic reviewer).
 
 1. Wrong behaviour of the route: a save is dispatched twice for one field, or on a field whose attempt is unresolved; a fence is lost or never released; the ledger and the bodies disagree after a crash or a refusal; an answer contradicts the contract that states it.
 2. Loss or exposure of data: a body or a ledger row is lost or damaged; student text is kept where the contract says none is kept; a credential is in the tree, a commit or the pull request; a real name, a record of a student, a parent or a colleague, or a value that leads to one is in the tree, a commit or the pull request; the contents of a real book, the address, login or cloud project of a real host, or a described weakness of a system that others run is there. The repository is public, a commit cannot be taken back, and there is no exception for any directory.
-3. A broken contract: a statement of a document under `docs/` (or of `ontology/academy.schema.json`) that the code contradicts; the engine pin in `Cargo.toml` moves without the ledger tests of `edu-academy-ontology` passing on the new revision and the pull request saying which answer shapes changed.
+3. A broken contract: a statement of a document under `docs/` (or of a schema under `ontology/`) that the code contradicts; the engine pin in `Cargo.toml` moves without the schema tests of `edu-academy-ontology` passing on the new revision and the pull request saying which answer shapes changed.
 4. An irreversible effect on a real target without a guard: a call to the Academy LMS, a change of the installed server or its registration, a write under an owner root.
 
 ## Not blocking (at most five notes)

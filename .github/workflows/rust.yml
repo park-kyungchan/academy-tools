@@ -74,7 +74,7 @@ jobs:
           fi
           if [[ "$compare" =~ ^[0-9a-f]{40}$ ]]; then
             rc=0
-            git diff --quiet "$compare" HEAD -- '*.py' 'crates/edu-academy-teacher/harness/**' 'crates/edu-academy-teacher/tests/fixtures/**' 'evals/lesson/**' 'check' '.github/workflows/rust.yml' ':!imported/**' ':!docs/**' ':!**/README.md' ':!README.md' || rc=$?
+            git diff --quiet "$compare" HEAD -- '*.py' 'evals/lesson/**' 'check' '.github/workflows/rust.yml' ':!imported/**' ':!docs/**' ':!**/README.md' ':!README.md' || rc=$?
             if [ "$rc" -eq 0 ]; then
               run_python=false
             elif [ "$rc" -ne 1 ]; then
@@ -89,7 +89,7 @@ jobs:
             fi
             rc=0
             # imported/ is never built or tested here: a change there alone does not run the build either.
-            git diff --quiet "$compare" HEAD -- '*.rs' '**/Cargo.toml' 'Cargo.toml' 'Cargo.lock' 'rust-toolchain.toml' '.cargo/**' 'crates/**' ':!crates/edu-academy-teacher/harness/**' 'ontology/**' 'specs/**' 'scripts/**' 'modules/academy-workbench/tools/edu-ops/src/**' 'modules/academy-workbench/tools/edu-ops-pdf/src/**' 'apps/academy/dc-gang-a/src/**' 'check' '.github/workflows/rust.yml' ':!imported/**' ':!docs/**' ':!**/README.md' ':!README.md' || rc=$?
+            git diff --quiet "$compare" HEAD -- '*.rs' '**/Cargo.toml' 'Cargo.toml' 'Cargo.lock' 'rust-toolchain.toml' '.cargo/**' 'crates/**' 'ontology/**' 'specs/**' 'scripts/**' 'modules/academy-workbench/tools/edu-ops/src/**' 'modules/academy-workbench/tools/edu-ops-pdf/src/**' 'apps/academy/dc-gang-a/src/**' 'check' '.github/workflows/rust.yml' ':!imported/**' ':!docs/**' ':!**/README.md' ':!README.md' || rc=$?
             if [ "$rc" -eq 0 ]; then
               run_cargo=false
             elif [ "$rc" -ne 1 ]; then

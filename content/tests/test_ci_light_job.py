@@ -16,8 +16,7 @@ CACHE_YML = ROOT / ".github/workflows/cache.yml"
 
 EXPECTED_PATH_LISTS = {
     "python": (
-        "'*.py' 'crates/edu-academy-teacher/harness/**' "
-        "'crates/edu-academy-teacher/tests/fixtures/**' 'evals/lesson/**' "
+        "'*.py' 'evals/lesson/**' "
         "'check' '.github/workflows/rust.yml' "
         "':!imported/**' ':!docs/**' ':!**/README.md' ':!README.md'"
     ),
@@ -31,7 +30,7 @@ EXPECTED_PATH_LISTS = {
     "cargo": (
         "'*.rs' '**/Cargo.toml' 'Cargo.toml' 'Cargo.lock' "
         "'rust-toolchain.toml' '.cargo/**' 'crates/**' "
-        "':!crates/edu-academy-teacher/harness/**' 'ontology/**' 'specs/**' "
+        "'ontology/**' 'specs/**' "
         "'scripts/**' 'modules/academy-workbench/tools/edu-ops/src/**' "
         "'modules/academy-workbench/tools/edu-ops-pdf/src/**' "
         "'apps/academy/dc-gang-a/src/**' 'check' '.github/workflows/rust.yml' "

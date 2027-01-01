@@ -430,22 +430,13 @@ fn a3_time_is_not_a_property_and_a_bad_line_fails_the_source() {
     assert_eq!(source(&ans, "registered_book")["status"], "ok", "{ans}");
 }
 
-/// The two lines `capture_tests.rs` (`exact_graded_bytes_and_one_login`) pins byte
-/// for byte as what `capture.rs` writes for one graded section; the test below
-/// fails when that pin changes, so these copies cannot drift unseen.
+/// Two lines as the spool holds them for one graded section. The program that
+/// wrote them was removed; the schema still has to read its lines.
 const CAPTURE_BOOK: &str = "{\"binding_ordinal\":1,\"book_label\":\"Gauss fraction book\",\"book_no\":\"2517\",\"course_key\":\"693\",\"hint\":\"Fictional section 01\",\"key\":\"77001|2517\",\"observed_at\":1,\"student\":\"77001\",\"student_id\":\"77001\",\"type\":\"registered_book\"}";
 const CAPTURE_SECTION: &str = "{\"book\":\"77001|2517\",\"book_book_label\":\"Gauss fraction book\",\"book_no\":\"2517\",\"correct_count\":1,\"graded\":true,\"index_ordinal\":1,\"item_count\":2,\"key\":\"77001|2517|82001\",\"observed_at\":1,\"score\":50.0,\"source_date_literal\":\"11-03\",\"source_date_precision\":\"month_day\",\"source_title\":\"Fictional section 01\",\"student\":\"77001\",\"student_id\":\"77001\",\"type\":\"section_attempt\",\"wrong_ordinals\":\"2\"}";
 
 #[test]
 fn a4_the_lines_the_capture_writes_are_indexed_without_a_failed_source() {
-    let capture_tests = include_str!("../../edu-academy-sources/src/capture_tests.rs");
-    for line in [CAPTURE_BOOK, CAPTURE_SECTION] {
-        let pinned = format!("{}\\n", line.replace('"', "\\\""));
-        assert!(
-            capture_tests.contains(&pinned),
-            "capture_tests.rs no longer pins this line"
-        );
-    }
     let env = Env::new();
     fs::write(
         env.partition("registered_book", "77001"),
@@ -532,8 +523,7 @@ fn a5_records_at_the_capture_maximum_with_multibyte_text_are_indexed_and_rendere
 }
 
 // ---- The lesson record: the types `lesson_record` and `lesson_day`. ----
-// The lines are the contract of the capture family `dailyrecord`
-// (docs/academy-capture.md, "The lesson record's lines"). A month of lesson
+// The lines are the contract of the spool. A month of lesson
 // records is one file and a year of captured dates is one file.
 
 /// A row with nothing saved yet. Every member is on every line except
@@ -1472,22 +1462,13 @@ fn b11_since_is_text_a_date_of_201_rows_says_so_and_the_sizes_the_document_names
     assert_eq!(rows, 2);
 }
 
-/// The two lines of the contract, byte for byte as the capture family
-/// `dailyrecord` writes them (members sorted, no space). The capture's own test
-/// pins the same two lines from an invented page, as `a4` shows for the
-/// textbook lines.
+/// The two lines of the contract, byte for byte as the spool holds them
+/// (members sorted, no space).
 const LESSON_RECORD_LINE: &str = "{\"attendance\":\"Y\",\"attendance_label\":\"Present\",\"course_id\":\"3\",\"course_label\":\"Algebra A\",\"cut_fields\":0,\"daily_test_assessment\":\"2\",\"homework\":\"p.41-44\",\"lesson_date\":\"2031-03-03\",\"lesson_memo\":\"line one\\nline two | pipe\",\"membership_key\":\"50001\",\"observed_at\":1,\"previous_homework\":\"p.30-33\",\"previous_homework_assessment\":\"3\",\"previous_lesson_date_literal\":\"02/28\",\"previous_lesson_memo\":\"\",\"previous_progress\":\"Unit 2\",\"previous_record_key\":\"40\",\"progress\":\"Unit 3 to p.40\",\"record_key\":\"41\",\"row_ordinal\":0,\"source_namespace\":\"academy.lms.dayrecord\",\"student_id\":\"77001\",\"student_memo\":\"Invented memo\",\"student_name\":\"Ada Invented\",\"type\":\"lesson_record\"}";
 const LESSON_DAY_LINE: &str = "{\"cut_fields\":0,\"lesson_date\":\"2031-03-03\",\"observed_at\":1,\"outside_roster_count\":0,\"row_count\":1,\"source_namespace\":\"academy.lms.dayrecord\",\"stored_count\":1,\"type\":\"lesson_day\"}";
 
 #[test]
 fn b7_the_contract_lines_are_indexed_and_no_cell_is_missing() {
-    let capture_tests = include_str!("../../edu-academy-sources/src/dailyrecord_tests.rs");
-    for line in [LESSON_RECORD_LINE, LESSON_DAY_LINE] {
-        assert!(
-            capture_tests.contains(&line.replace('\\', "\\\\").replace('"', "\\\"")),
-            "capture test must pin the contract line"
-        );
-    }
     let env = Env::new();
     fs::write(
         env.partition("lesson_record", "2031-03"),

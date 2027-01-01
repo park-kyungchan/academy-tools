@@ -21,7 +21,7 @@ runs the same steps on the host and in CI: no step depends on `CI`.
   and `apps/academy/dc-gang-a/src` for secret-value patterns and, when `CHECK_STUDYQ_ROSTER` is set,
   roster names, printing only file/line paths and exiting 5 on match),
   the host delivery-script test (`scripts/test-deliver-host.sh`), `cargo build` and
-  `cargo test`, over the default members. The offline teacher harness, lesson eval and content tests
+  `cargo test`, over the default members. The lesson eval and content tests
   run in the python part (R16), and the `edu-ops` / `edu-ops-pdf` / `dc-gang-a` TypeScript tests run
   in the typescript part (R12). (no test yet)
 - R3: When `./check typescript` is run, it shall run the typescript part only, without the host's
@@ -74,8 +74,7 @@ runs the same steps on the host and in CI: no step depends on `CI`.
   file that imports it with bun's message naming it; bun does not install it (`--no-install`). (no
   test yet)
 - R16: When `./check python` is run, it shall run the python part only (`python3 -B -m unittest
-  discover -s crates/edu-academy-teacher/harness`, `python3 -B -m unittest discover -s
-  evals/lesson/tests`, `python3 -B -m unittest discover -s content/tests`, and `python3 -B -m unittest discover -s
+  discover -s evals/lesson/tests`, `python3 -B -m unittest discover -s content/tests`, and `python3 -B -m unittest discover -s
   scripts/tests`), without the host's
   build lock, the disk floor, a fixture directory, Cargo or Bun (with `ont` and `bun` on `PATH`,
   `scripts/tests/test_gang_a_real.py` runs too, else it is skipped and says so;

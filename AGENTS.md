@@ -4,7 +4,7 @@ Shared host rules: `/root/.agents/AGENTS.md`. Repo overview: `README.md`. Classr
 
 ## What this is
 
-Tooling for Academy lesson operations. Live route: `edu-ops` CLI (`modules/academy-workbench/tools/edu-ops`, bundled into `/opt/edu-ops/current/` by `scripts/install-worker.sh`, paired with `modules/academy-workbench/tools/edu-ops-pdf`) + `edu-academy-memory` (`ontology/academy-memory.schema.json`, `academy_memory@5`: SQL functions `sql_roster_overview`, `sql_student_brief`, `sql_observation_coverage`, `sql_student_grades`; `observations`/`counselings` views; set `ONT_ROLE=academy` for direct `ont fn`). The legacy TypeScript MCP server (`academy_operations` / `modules/academy-workbench/tools/academy-mcp`) has been retired. The Rust workspace is the active migration; host delivery runs via `scripts/deliver-host.sh` (Apollo Plan/HealthGate/Rollback).
+Tooling for Academy lesson operations. Live route: `edu-ops` CLI (`modules/academy-workbench/tools/edu-ops`, bundled into `/opt/edu-ops/current/` by `scripts/install-worker.sh`, paired with `modules/academy-workbench/tools/edu-ops-pdf`) + `edu-academy-memory` (`ontology/academy-memory.schema.json`, `academy_memory@5`: SQL functions `sql_roster_overview`, `sql_student_brief`, `sql_observation_coverage`, `sql_student_grades`; `observations`/`counselings` views; set `ONT_ROLE=academy` for direct `ont fn`). The legacy TypeScript MCP server (`academy_operations` / `modules/academy-workbench/tools/academy-mcp`) has been retired. The Rust workspace holds `edu-academy-memory`, the retired stub `edu` and the tests of the stores' schemas; host delivery runs via `scripts/deliver-host.sh` (Apollo Plan/HealthGate/Rollback).
 
 ## The check & parallel CI
 
@@ -20,12 +20,10 @@ GitHub Actions runs `light` first (privacy checks, scope decision, and `./check 
 
 | Contract | Where | Relied on by |
 | --- | --- | --- |
-| Record store, ledger, bounds, refusal codes | `docs/academy-record-cutover.md` | `edu-academy-core`, `edu-academy-teacher`, live driver |
-| `academy` & `academy_memory` schemas | `ontology/academy.schema.json`, `ontology/academy-memory.schema.json` | Store files & `edu-academy-memory` |
-| Engine pin (`ont*` `rev` in `Cargo.toml`) | `lifecycle-platform` (`engine/`) | `edu-academy-ontology` ledger tests |
-| Shared LMS account lock | `docs/academy-account-lock.md` | `edu-ops` worker & lesson sessions |
-| Live driver & `edu-academy-memory` CLIs | `crates/edu-academy-sources/README.md`, `crates/edu-academy-memory/README.md` | Lesson sessions & skills |
-| Crate-owned fixtures & hashes | `docs/fixture-ownership.md` | Workspace tests |
+| `academy_memory` & `academy_read` schemas | `ontology/academy-memory.schema.json`, `ontology/academy-read.schema.json` | Store files & `edu-academy-memory` |
+| Engine pin (`ont*` `rev` in `Cargo.toml`) | `lifecycle-platform` (`engine/`) | `edu-academy-ontology` schema tests |
+| Shared LMS account lock | `specs/edu-ops/cli-and-cache.md` R2 | `edu-ops` worker & lesson sessions |
+| `edu-academy-memory` CLI | `crates/edu-academy-memory/README.md` | Lesson sessions & skills |
 
 Any contract change must state so in the PR and include a test that fails on the old behavior.
 
