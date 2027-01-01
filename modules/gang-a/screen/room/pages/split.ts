@@ -16,3 +16,10 @@ export function takeOut(from: Child, cls: string): { out: Node0 | null; rest: Ch
   const rest = walk(from);
   return { out, rest };
 }
+/** Lays something behind what an element has already, wherever `more` gives something for it; the rest stays as it was. */
+export function layInto(from: Child, more: (x: Node0) => Child): Child {
+  if (Array.isArray(from)) return from.map((x) => layInto(x, more));
+  if (!isNode(from)) return from;
+  const own = more(from), children = from.children.map((x) => layInto(x, more));
+  return { ...from, children: (own ? [...children, own] : children) as Node0["children"] };
+}

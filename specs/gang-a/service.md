@@ -61,7 +61,7 @@ Jobs, photos, his look, the log
 
 | Setting | Meaning |
 | --- | --- |
-| `socket`, `store`, `state` | the socket; the directory of the store; own files (`taps.jsonl`, `work.jsonl`, `results.json`, `photos/`, `views/`, looks, page version) |
+| `socket`, `store`, `state` | the socket; the directory of the store; own files (`taps.jsonl`, `work.jsonl`, `results.json`, `prestudy.json`, `photos/`, `views/`, looks, page version) |
 | `origin`, `logins` | the page's address as the browser writes it; login in the tailnet -> key of the teacher |
 | `page` | the built page with `index.html`; without it only the calls are answered |
 | `effects` | `off` (default): every kind is locked on this host. `on`: the gates of the store decide (contract R17) |

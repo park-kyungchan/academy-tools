@@ -25,6 +25,7 @@ export const factsAsk = z.discriminatedUnion("ask", [
   z.strictObject({ ask: z.literal("op"), view: name, op: z.enum(OP_IDS as [OpId, ...OpId[]]), input: z.record(z.string(), z.unknown()), paths: z.array(z.string()).max(10), files: z.record(name, z.string().max(1_000_000)), gives: z.literal("text").optional() }),
   z.strictObject({ ask: z.literal("others"), job: name, input: z.unknown() }),
   z.strictObject({ ask: z.literal("results"), student: z.string().min(1).max(200), books: z.array(z.strictObject({ course: z.string(), book: z.string() })).max(20), fresh: z.boolean().optional() }),
+  z.strictObject({ ask: z.literal("films"), student: z.string().min(1).max(200), fresh: z.boolean().optional() }),
   z.strictObject({ ask: z.literal("page"), digest: z.string().regex(/^[0-9a-f]{64}$/), n: z.number().int().min(1).max(999) }),
   z.strictObject({ ask: z.literal("card"), item: z.string().regex(/^[0-9]{1,20}$/) }),
   z.strictObject({ ask: z.literal("wake") }),
@@ -55,6 +56,7 @@ export class Facts {
     if (!q.success) return { is: "refused", code: "input_invalid" } satisfies Outcome;
     if (q.data.ask === "wake") { this.p.wake?.(); return { ok: true }; }
     if (q.data.ask === "results") return await this.#results.read(q.data);
+    if (q.data.ask === "films") return await this.#results.films(q.data);
     if (q.data.ask === "page") return await this.#pictures.page(q.data.digest, q.data.n);
     if (q.data.ask === "card") return await this.#pictures.card(q.data.item);
     if (q.data.ask === "others") return await othersOf(q.data.job, q.data.input, { ...this.p, ask: (c) => this.#call(c) });

@@ -4,7 +4,7 @@
  * same presses to the contract's own store and compares every answer; anything it does not know is `kind_locked` here.
  * It can be slow, away, or have another device that was first.
  */
-import { type EvidenceState, inventedEvidence } from "./invented-evidence.ts";
+import { type EvidenceState, FILM_LINE, filmParts, inventedEvidence } from "./invented-evidence.ts";
 import { answerKey, decisionKey, noteKey, recordKey, reminderKey } from "../../contract/keys.ts";
 import { dayIn } from "../../contract/store/making.ts";
 import { settings as settingsForm, type AsideTap, type Board, type BookUnit, type PressAnswer, type ServerEvent, type Settings } from "../../contract/messages/api.ts";
@@ -164,8 +164,8 @@ export class InventedClass implements Transport {
         const hwKey = ask.input["homework"];
         const row = [...this.#rest[1], ...this.#rest[2]].find((r) => r.part === "homework" && r.key === hwKey);
         if (row) {
-          const saved = this.#hwChecks.get(hwKey);
-          const baseProps = { text: "- 2027-01-11까지\nPrime factors, step 1, 3문항\nCommon divisors, step 1, 2문항\nCommon divisors, step 2, 3문항", state: row.state, ...(row.n < 0 ? {} : { item_count: row.n || 8 }), free_days: 4, due_on: row.day || this.from.day };
+          const saved = this.#hwChecks.get(hwKey), parts = filmParts(this.evidence);
+          const baseProps = { text: "- 2027-01-11까지\nPrime factors, step 1, 3문항\nCommon divisors, step 1, 2문항\nCommon divisors, step 2, 3문항" + (parts.length ? `\n${FILM_LINE}` : ""), ...(parts.length ? { parts } : {}), state: row.state, ...(row.n < 0 ? {} : { item_count: row.n || 8 }), free_days: 4, due_on: row.day || this.from.day };
           const props = saved ? { ...baseProps, state: saved.state, not_done: saved.not_done, done_percent: saved.done_percent, ...(saved.grade !== undefined ? { grade: saved.grade } : {}), ...(saved.absent_reason !== undefined ? { absent_reason: saved.absent_reason } : {}) } : baseProps;
           const read = this.jobs.beside.results.find((x) => x.student === row.student), evidence = inventedEvidence(this.evidence ?? USUAL[row.student] ?? "list", { student: row.student, day: this.from.day, book: Object.values(this.from.books).flat(), at: read?.at ?? LAST_READ, code: read?.code });
           extra = { facts: { homework: { key: hwKey, revision: row.revision, props }, evidence }, saw: { [`homework:${hwKey}`]: row.revision } };

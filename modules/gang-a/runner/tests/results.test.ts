@@ -3,13 +3,14 @@ import { afterAll, afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { answer, modes } from "../../contract/fake/edu-ops.ts";
-import { BOOKS, PUPILS, TODAY, UNITS } from "../../contract/invented/class.ts";
+import { BOOKS, PUPILS, TEACHER, TODAY, UNITS } from "../../contract/invented/class.ts";
 import { scratch, sweep } from "../../contract/job/scratch.ts";
 import { recordKey, sectionStateKey, storeRef } from "../../contract/keys.ts";
 import { memoryStore } from "../../contract/schema/try/rules.ts";
 import type { Edition, Unit } from "../../contract/store/books.ts";
 import { fromResults, type ItemRow, type TestRow } from "../../contract/store/from-results.ts";
 import type { Batch } from "../../contract/store/memory.ts";
+import { runnerAnswers } from "../ask.ts";
 import { digestOf } from "../files.ts";
 import { RANK, Turns } from "../resources.ts";
 import { Results } from "../results.ts";
@@ -387,6 +388,145 @@ test("R94 a fresh read waits for a running non-fresh read and runs fresh after i
   testsCalls[2]!.release();
   const [a3, a4] = await Promise.all([f3, o3]);
   expect([testsCalls.length, maxActive, a3.copy, a4.copy]).toEqual([3, 1, undefined, undefined]);
+});
+
+test("R97 read never asks prestudy; films asks it apart with and without --fresh, answers none when unwanted or checked, refuses with { code }, and never throws", async () => {
+  const givePrestudyHw = (b: Both, checked: boolean) => {
+    const who = { teacher: storeRef("teacher", TEACHER), device: "pc", tapped_at: b.utc };
+    const actions = [
+      {
+        request_id: "1",
+        action_type: "set_homework",
+        parameters: {
+          this: storeRef("lesson_decision", "d-pre-hw"),
+          ...who,
+          proposal_by: "nobody",
+          seen: [],
+          options: ["preview_video"],
+          choice: "preview_video",
+          expected: "film uploaded",
+          check_on: TODAY,
+          blind: false,
+          on_paper_first: false,
+          homework: storeRef("homework", "h-pre-hw"),
+          student: storeRef("student", vega.key),
+          given_on: "2027-01-08",
+          due_on: TODAY,
+          text: "- 2027-01-11까지\nPrime factors 예습영상 업로드",
+          units: [storeRef("book_unit", "ZZ01|11")],
+          parts: [{ line: 0, on: "book_unit", key: "ZZ01|11", how: "preview_video" }],
+          free_days: 3,
+        },
+      },
+      ...(checked ? [{
+        request_id: "2",
+        action_type: "check_homework",
+        parameters: {
+          this: storeRef("homework", "h-pre-hw"),
+          check: storeRef("homework_check", "q-pre-hw"),
+          state: "checked",
+          done_percent: 100,
+          grade: "4",
+          not_done: [],
+          blind: false,
+          ...who,
+        },
+      }] : []),
+    ];
+    expect(b.store.write({ request_id: "pre-hw", actions }, b.utc)).toMatchObject({ ok: true });
+  };
+
+  // Direct Results: read never asks read.prestudy; films handles none, fresh, refusal, missing id, and thrown errors.
+  let hasLms = true, throwGet = false, throwAsk = false, refuseFilm = false;
+  let hwRows: { given_on: string; source: string; state: string; parts: string }[] = [
+    { given_on: "2027-01-08", source: "", state: "given", parts: JSON.stringify([{ line: 0, on: "book_unit", key: "ZZ01|11", how: "preview_video" }]) },
+  ];
+  const asked: { op: string; fresh: boolean | undefined }[] = [];
+  const direct = new Results({
+    store: {
+      get: (t) => {
+        if (throwGet) throw new Error("store boom");
+        return t === "student" && hasLms ? { key: vega.key, revision: "1/1", props: { student_id: vega.lms } } : null;
+      },
+      fn: (name) => (name === "sql_homework_results" ? hwRows : []),
+      read: (reads) => reads.map((x) => ({ ok: true, value: x.op === "get" ? (x.type === "student" && hasLms ? { key: vega.key, revision: "1/1", props: { student_id: vega.lms } } : null) : [] })),
+      batch: () => ({ ok: true, again: true, edits: [] }),
+    },
+    now: () => Date.parse("2027-01-11T12:00:00Z"),
+    log: () => {},
+    file: join(scratch("results-films-direct"), "read.json"),
+    quiet: () => Promise.resolve(),
+    ask: async (c) => {
+      asked.push({ op: c.op, fresh: c.input["fresh"] === true ? true : c.input["fresh"] === false ? false : undefined });
+      if (throwAsk) throw new Error("ask boom");
+      if (c.op === "read.student") return { is: "ok", data: { student: { studentName: vega.name }, courses: [] } };
+      if (c.op === "read.tests") return { is: "ok", data: { results: [] } };
+      if (c.op === "read.prestudy") {
+        if (refuseFilm) return { is: "refused", code: "lms_down" };
+        return { is: "ok", data: { at: "2027-01-11T12:00:00Z", films: [{ key: "500001", on: "2027-01-09", name: "Unit", looked_at: false }] } };
+      }
+      throw new Error(`unexpected op ${c.op}`);
+    },
+  });
+  const readRes = await direct.read({ student: vega.key, books: [] });
+  expect("prestudy" in readRes).toBe(false);
+  expect(asked.some((a) => a.op === "read.prestudy")).toBe(false);
+  expect(await direct.films({ student: vega.key })).toEqual({ at: "2027-01-11T12:00:00Z", films: [{ key: "500001", on: "2027-01-09", name: "Unit", looked_at: false }] });
+  expect(asked.at(-1)).toEqual({ op: "read.prestudy", fresh: undefined });
+  await direct.films({ student: vega.key, fresh: true });
+  expect(asked.at(-1)).toEqual({ op: "read.prestudy", fresh: true });
+  refuseFilm = true;
+  expect(await direct.films({ student: vega.key })).toEqual({ code: "lms_down" });
+  refuseFilm = false; throwAsk = true;
+  expect(await direct.films({ student: vega.key })).toEqual({ code: "read_failed" });
+  throwAsk = false; throwGet = true;
+  expect(await direct.films({ student: vega.key })).toEqual({ code: "read_failed" });
+  throwGet = false; hasLms = false;
+  expect(await direct.films({ student: vega.key })).toEqual({ code: "not_known_there" });
+  hasLms = true; hwRows = [];
+  expect(await direct.films({ student: vega.key })).toEqual({ none: true });
+  hwRows = [{ given_on: "2027-01-08", source: "", state: "checked", parts: JSON.stringify([{ line: 0, on: "book_unit", key: "ZZ01|11", how: "preview_video" }]) }];
+  expect(await direct.films({ student: vega.key })).toEqual({ none: true });
+  expect(asked.filter((a) => a.op === "read.prestudy")).toHaveLength(4);
+
+  // Over the runner socket: results excludes prestudy and never calls prestudy; films passes --fresh and leaves R94 unchanged.
+  const b = await both();
+  b.now = Date.parse("2027-01-11T12:00:00Z");
+  b.store.write({ request_id: "bind-pre", actions: [{ request_id: "1", action_type: "bind_textbook", parameters: { binding: storeRef("textbook_binding", `${vega.key}|770`), student: storeRef("student", vega.key), book_no: "770", course_key: ORRERY.courseKey, book_label: ORRERY.label, status: "active" } }] }, b.utc);
+  givePrestudyHw(b, false);
+  const client = runnerAnswers(b.settings.runner!);
+  // The runner waits for a quiet moment by its own clock, so that clock has to go on.
+  const drive = async <A>(p: Promise<A>): Promise<A> => { let done = false; void p.finally(() => { done = true; }).catch(() => {}); while (!done) { await b.live(3); await Bun.sleep(2); } return await p; };
+  const timeless = (x: unknown): string => JSON.stringify(x).replace(/\d{4}-\d\d-\d\dT[0-9:.]+Z/g, "T");
+  await drive(client.results({ student: vega.key, books: [{ course: ORRERY.courseKey, book: "770" }] }));
+  const from = b.asked.length;
+  const res1 = await drive(client.results({ student: vega.key, books: [{ course: ORRERY.courseKey, book: "770" }] }));
+  expect(res1).not.toBeNull();
+  expect("prestudy" in res1!).toBe(false);
+  expect(b.asked.slice(from).some((a) => a[0] === "prestudy")).toBe(false);
+  expect(await drive(client.films({ student: vega.key }))).toMatchObject({ films: expect.any(Array) });
+  expect(b.asked.findLast((a) => a[0] === "prestudy")).not.toContain("--fresh");
+  expect(await drive(client.films({ student: vega.key, fresh: true }))).toMatchObject({ films: expect.any(Array) });
+  expect(b.asked.findLast((a) => a[0] === "prestudy")).toContain("--fresh");
+  expect(timeless(await drive(client.results({ student: vega.key, books: [{ course: ORRERY.courseKey, book: "770" }] })))).toBe(timeless(res1));
+  b.instead = (argv) => (argv[0] === "prestudy" ? { exit: 3, stdout: JSON.stringify({ ok: false, status: "unavailable", exitCode: 3, reasonCode: "lms_down" }) } : null);
+  expect(await drive(client.films({ student: vega.key }))).toEqual({ code: "lms_down" });
+  expect(timeless(await drive(client.results({ student: vega.key, books: [{ course: ORRERY.courseKey, book: "770" }] })))).toBe(timeless(res1));
+
+  // Older runner refusing unknown ask { is: "refused", code } becomes null.
+  const sock = join(scratch("old-runner"), "r.sock");
+  let reply: unknown = { is: "refused", code: "input_invalid" };
+  const srv = Bun.serve({ unix: sock, fetch: () => Response.json(reply) });
+  try {
+    const old = runnerAnswers(sock, 2000);
+    expect(await old.films({ student: vega.key })).toBeNull();
+    reply = { ok: true };
+    expect(await old.films({ student: vega.key })).toBeNull();
+    reply = { none: true };
+    expect(await old.films({ student: vega.key })).toEqual({ none: true });
+  } finally {
+    await srv.stop(true);
+  }
 });
 
 test("R94 (l) a list of sections that was cut off is whole only while the tests or the store have what did not come", async () => {

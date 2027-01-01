@@ -158,7 +158,7 @@ function read(argv: readonly string[]): Args {
   return { words, flags, many };
 }
 /** `--printer` stands alone only in `print status`; in `print plan` it has a value, and that comes after "=". */
-const SWITCHES = new Set(["--for-write", "--fresh", "--items", "--units", "--dry-run", "--preserve-order", "--printer", "--fill", "--plan-lost"]);
+const SWITCHES = new Set(["--for-write", "--fresh", "--json", "--items", "--units", "--dry-run", "--preserve-order", "--printer", "--fill", "--plan-lost"]);
 const DEAD: Answer = { exit: null, stdout: "" };
 const RECORD_FIELDS = ["progress", "homework", "lessonMemo", "attendance", "dailyTestAssessment", "previousHomeworkAssessment"];
 const NOTHING_YET: Obj = { progress: "", homework: "", lessonMemo: "", attendance: " ", dailyTestAssessment: "-1", previousHomeworkAssessment: "-1" };
@@ -583,6 +583,7 @@ export function answer(argv: readonly string[], world: World, modeOf: (command: 
     case "assessments": if (Object.hasOwn(flags, "--fill")) { const pupil = flags["--student-key"] ?? ""; (world.histories ??= []).push(pupil); return give(put(say("read.tests_fill", "ok"), { studentKey: pupil })); } return give(put(say("read.tests", "ok"), { studentKey: target, student_id: target }));
     case "textbook-results": return give(put(say("read.sections", "ok"), { studentKey: target }));
     case "catalog": return give(put(say("read.catalog", "ok"), { bookCode: flags["--book-code"] }));
+    case "prestudy": return give(put(say("read.prestudy", "ok"), { studentKey: flags["--student-key"] ?? target }));
   }
   throw new Error(`${command}: the contract does not know this command`);
 }

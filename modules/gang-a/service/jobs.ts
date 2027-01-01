@@ -19,7 +19,7 @@ import type { Press } from "../contract/messages/press.ts";
 import type { OpId, Outcome } from "../contract/ops/table.ts";
 import { BYTES, cutBytes } from "../contract/bounds.ts";
 import { storeRef } from "../contract/keys.ts";
-import { evidenceFailed, evidenceOf, evidenceSchema, type BookRow, type EvidenceReading } from "../contract/rules/evidence.ts";
+import { evidenceFailed, evidenceOf, evidenceSchema, type BookRow, type EvidenceReading, type PrestudyReading } from "../contract/rules/evidence.ts";
 import { dayIn } from "../contract/store/making.ts";
 import type { StoredObject } from "../contract/store/memory.ts";
 import type { JobKindId } from "../contract/vocabulary.ts";
@@ -35,7 +35,7 @@ export interface OpAnswers {
   /** Facts that a job wants and names no read for, by name: rendered files, the printers that were found. */
   others(job: string, input: unknown): Promise<Record<string, unknown>>;
   /** The results of a pupil into the store (contract R57), pictures, and waking the runner when an effect is requested. Left out: nobody reads, shows or wakes them. */
-  results?: OfRunner["results"]; picture?: OfRunner["picture"]; wake?: OfRunner["wake"];
+  results?: OfRunner["results"]; films?: OfRunner["films"]; picture?: OfRunner["picture"]; wake?: OfRunner["wake"];
 }
 export const nobodyAnswers: OpAnswers = { ask: () => Promise.resolve(null), others: () => Promise.resolve({}) };
 
@@ -53,6 +53,8 @@ const SOON_MS = 50;
 const EVIDENCE_TIMEOUT_MS = 3_000;
 /** Why a reading failed is told once, to whoever asks next; nobody asks for ever. */
 const FAILED = 200;
+/** R97: open views that showed films, remembered per pupil so a later film reading wakes them. */
+const FILM_VIEWS = 8, FILM_PUPILS = 40;
 /** The facts that come from no reading, asked for like one: in the same line, kept in the same way. */
 const OTHERS = "others";
 class Miss extends Error {}
@@ -198,6 +200,8 @@ export interface JobsParts {
   ready?: (kind: JobKindId, input: Record<string, unknown>) => void;
   /** Row of results.json for a pupil (R57, R94), or null when never read. */
   results?: (student: string) => EvidenceReading | null;
+  /** Entry of prestudy.json for a pupil (R97), or null when never read. */
+  prestudy?: (student: string) => PrestudyReading | null;
   /** Tests only: time limit for evidence searches (default 3,000 ms). */
   evidenceTimeoutMs?: number;
 }
@@ -216,6 +220,7 @@ export class Jobs {
   readonly #done = new Map<string, { at: number; student: string; heard: Heard }>();
   /** Answers on their way that serve whoever asks the same meanwhile, by what they are kept by. */
   readonly #asking = new Map<string, { emptied: number; o: Promise<Outcome> }>();
+  readonly #filmViews = new Map<string, Map<string, { kind: JobKindId; input: Record<string, unknown> }>>();
   #n = 0;
   constructor(readonly o: JobsParts) {
     this.answers = new Answers(o.now);
@@ -246,6 +251,7 @@ export class Jobs {
     const d = draftOf(j, input, read.data, edits) as Draft<Record<string, unknown>>, base = baseDigest(d.base), view = j.view(d as Draft<never>, ask.size);
     const unkept = screenOnlyReads(j, input, "/view", edits, got.facts), secret = unkept.length > 0;
     const b = besideOf(j, d, read.data, reading);
+    if ((b.beside as { evidence?: { films?: unknown } } | undefined)?.evidence?.films !== undefined) this.#keepFilmView(studentOf(input), j.id, ask.input);
     const common = { job: j.id, base, content: d.content, recipient: d.recipient, ...(secret ? { screen_only: true as const } : {}), ...(b.beside ? { beside: b.beside } : {}) };
     const { sees, ...bare } = j.press(input, d as Draft<never>, read.data), isEffect = "kind" in bare && "recipient" in bare;
     // What the LMS has is not in it yet: he may read it, and nothing of it can be approved.
@@ -363,6 +369,22 @@ export class Jobs {
     this.answers.empty(who);
     for (const [k, d] of this.#done) if (who === undefined || d.student === who || d.student === "") this.#done.delete(k);
   }
+  /** R97: tell every remembered homework check of this pupil that prestudy.json changed; keep them for later updates. */
+  filmsRead(student: string): void {
+    const views = this.#filmViews.get(student);
+    if (!views) return;
+    for (const { kind, input } of views.values()) this.o.ready?.(kind, input);
+  }
+  #keepFilmView(student: string, kind: JobKindId, input: Record<string, unknown>): void {
+    if (!student) return;
+    const key = canonical({ kind, input }), views = this.#filmViews.get(student) ?? new Map<string, { kind: JobKindId; input: Record<string, unknown> }>();
+    this.#filmViews.delete(student);
+    if (views.has(key)) views.delete(key);
+    views.set(key, { kind, input });
+    while (views.size > FILM_VIEWS) views.delete(views.keys().next().value!);
+    this.#filmViews.set(student, views);
+    while (this.#filmViews.size > FILM_PUPILS) this.#filmViews.delete(this.#filmViews.keys().next().value!);
+  }
 
   async #read(j: JobKind, raw: Record<string, unknown>, input: object, edits: unknown, again = false): Promise<{ is: "facts" | "reading"; facts: Facts } | { is: "none"; code: string }> {
     const w = whole(j), told = (g: Gathered): { is: "facts"; facts: Facts } | { is: "none"; code: string } => (g.is === "facts" ? { is: "facts", facts: flat(g.facts) } : { is: "none", code: g.code });
@@ -441,7 +463,8 @@ export class Jobs {
         const hwStudentKey = typeof hwStudent === "string" ? hwStudent : hwStudent !== null && typeof hwStudent === "object" && "native_key" in hwStudent && typeof (hwStudent as { native_key: unknown }).native_key === "string" ? (hwStudent as { native_key: string }).native_key : "";
         if (hwStudentKey !== "" && hwStudentKey !== student) return undefined;
         const reading = this.o.results?.(student) ?? null;
-        if (!store.namingWhole) return evidenceFailed({ homework, reading, code: "not_supported" });
+        const prestudy = this.o.prestudy?.(student) ?? null;
+        if (!store.namingWhole) return evidenceFailed({ homework, reading, prestudy, code: "not_supported" });
         const today = dayIn(new Date(this.o.now()).toISOString());
         const him = storeRef("student", student);
         const limitMs = this.o.evidenceTimeoutMs ?? EVIDENCE_TIMEOUT_MS;
@@ -458,12 +481,12 @@ export class Jobs {
           });
           const [sitRes, ansRes] = await Promise.race([search, timeout]);
           const book = Array.isArray(facts["book"]) ? (facts["book"] as readonly BookRow[]) : [];
-          const built = evidenceOf({ homework, sittings: sitRes.objects, answers: ansRes.objects, book, reading, today, whole: sitRes.whole && ansRes.whole });
+          const built = evidenceOf({ homework, sittings: sitRes.objects, answers: ansRes.objects, book, reading, prestudy, today, whole: sitRes.whole && ansRes.whole });
           const checked = evidenceSchema.safeParse(built);
-          return checked.success ? checked.data : evidenceFailed({ homework, reading, code: "read_failed" });
+          return checked.success ? checked.data : evidenceFailed({ homework, reading, prestudy, code: "read_failed" });
         } catch (e) {
           const raw = e instanceof StoreAway ? e.code : e instanceof Error && e.message ? e.message.replace(/^search:\s*/, "") : "read_failed";
-          return evidenceFailed({ homework, reading, code: cutBytes(raw.trim(), BYTES.code) || "read_failed" });
+          return evidenceFailed({ homework, reading, prestudy, code: cutBytes(raw.trim(), BYTES.code) || "read_failed" });
         } finally {
           clearTimeout(timer);
         }

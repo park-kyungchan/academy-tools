@@ -9,6 +9,7 @@ import { PUPILS, TODAY } from "../invented/class.ts";
 import { buildArgv, describeOp, EARLIER_CALL, judge, memoryFile, OP_IDS, type OpId, type Outcome } from "../ops/table.ts";
 import { ask, mayAsk } from "../recordings/real.ts";
 import { EFFECT_KINDS } from "../vocabulary.ts";
+import { bytesIn, BYTES } from "../bounds.ts";
 import { scratch, sweep } from "../job/scratch.ts";
 
 afterAll(sweep);
@@ -26,7 +27,7 @@ const INPUT: Record<OpId, Record<string, unknown>> = {
   "studyreport.plan": { student, day, total: "A+", fields: f("in.json"), out: f("o") }, "studyreport.save": { plan: f("p"), approve: sha }, "studyreport.reconcile": { student, day }, "studyreport.abandon": { student, day, attempt: "attempt-invented-01", approve: sha }, "studyreport.view": { student, day, report: "930000000001", teacher: "99001", record: "5501", membership: "3101", out: f("v") }, "alimtalk.plan": { student, day, out: f("o") }, "alimtalk.send": { plan: f("p"), approve: sha }, "alimtalk.list": { student, day },
   "exam.draft": { name: "Exam", kind: "1161", candidates: f("in.json"), out: f("o") }, "exam.pool_plan": { draft: f("in.json"), title: "Pool", out: f("o") }, "exam.pool_save": { draft: f("in.json"), title: "Pool", plan: f("p"), approve: sha, journal: f("j") }, "exam.pools": { title: "Pool" }, "exam.save_plan": { draft: f("in.json"), out: f("o") },
   "exam.save": { draft: f("in.json"), plan: f("p"), approve: sha }, "exam.assign_plan": { ...window, out: f("o") }, "exam.assign": { plan: f("p"), approve: sha }, "exam.reconcile": { plan: f("p") }, "exam.abandon": { plan: f("p"), attempt: "attempt-invented-01", approve: sha }, "paper.show": { paper: "1" }, "cism.get": { day }, "cism.plan": { day, input: f("in.json"), out: f("o") }, "cism.save": { plan: f("p"), approve: sha }, "cism.reconcile": { plan: f("p") }, "cism.abandon": { plan: f("p"), attempt: "0123456789abcdef0123.dispatch.json", approve: sha },
-  "report.book": { student, course: "1", book: "2", out: f("o") }, "report.formative": { student, testing: "1", out: f("o") }, "drive.upload": { file: f("o.pdf"), name: "Vega", title: "Report", version: "v1", day }, "read.roster": {}, "read.student": { student, course: "1" }, "read.brief": { student, day }, "read.tests": { student, since: day }, "read.sections": { student, course: "1", book: "2" }, "read.catalog": { book_code: "ZZ01" },
+  "report.book": { student, course: "1", book: "2", out: f("o") }, "report.formative": { student, testing: "1", out: f("o") }, "drive.upload": { file: f("o.pdf"), name: "Vega", title: "Report", version: "v1", day }, "read.roster": {}, "read.student": { student, course: "1" }, "read.brief": { student, day }, "read.tests": { student, since: day }, "read.sections": { student, course: "1", book: "2" }, "read.prestudy": { student }, "read.catalog": { book_code: "ZZ01" },
   "dailyrecord.check": { file: f("in.json") }, "alimtalk.reconcile": { day }, "alimtalk.abandon": { day, attempt: "attempt-invented-01", approve: sha }, "print.at_printer": { batch: sha, printer: "192.0.2.10" }, "print.printers": {},
   "item.rows": { items: [itemKey(1), itemKey(2)] }, "item.answers": { items: [itemKey(1)] }, "pdf.items": { file: f("in.json"), exam: "student", title: "Exam", out: f("o.pdf") }, "pdf.clinic_items": { attempt: "att-1" },
   "item_bank.find": { types: ["1", "2"], student, difficulty: [1, 2], form: "obj", words: "prime", count: 12 }, "item_bank.fill": { like: ["3"], limit: 50 }, "read.tests_fill": { student, since: day },
@@ -481,4 +482,56 @@ test("F8 the readings and files of items: rows by key, the items of a clinic by 
   const up = { file: join(d, "o.pdf"), folder: "Monthly", title: "Exam", version: "v1" };
   expect([run("drive.upload_class", up, w).is, run("drive.upload_class", up, w), run("drive.upload_class", { ...up, folder: "Teacher" }, w).is]).toEqual(["ok", { is: "refused", code: "drive_file_exists" }, "ok"]);
   expect(w.done).toHaveLength(2);
+});
+
+test("R97 read.prestudy cuts the answer, handles empty/ok:false/missing day/two-digit year, and proves copy like R94", () => {
+  expect(argvFor("read.prestudy", { student })).toEqual(["prestudy", `--student-key=${student}`, "--status=all", "--json"]);
+  expect(argvFor("read.prestudy", { student, fresh: true })).toEqual(["prestudy", `--student-key=${student}`, "--status=all", "--json", "--fresh"]);
+
+  const longTitle = "가".repeat(400);
+  const goodRes = judge("read.prestudy", said({
+    ok: true, status: "ok", command: "prestudy",
+    cache: { hit: false, source: "lms_live" },
+    data: {
+      mode: "list",
+      student: { studentKey: student, studentName: "Secret Person" },
+      waiting: [{ prestudyKey: "99", name: "Secret Wait" }],
+      summary: [{ studentLabel: "Secret Summary" }],
+      studentPrestudy: [
+        { prestudyKey: "500001", createDatetime: "26.12.16", sunitName: "1-7 Synthetic Unit", score: 95, name: "Secret Person", file_path: "/private/video.mp4" },
+        { prestudyKey: "500002", createDatetime: "24.02.29", sunitName: longTitle, score: 80 },
+        { prestudyKey: "500003", createDatetime: "00.01.01 13:59", sunitName: "Epoch Unit" },
+        { prestudyKey: "500004", createDatetime: "", sunitName: "No Day" },
+        { prestudyKey: "500005", createDatetime: "26.02.29", sunitName: "Bad Calendar Day" },
+        { prestudyKey: "", createDatetime: "26.12.20", sunitName: "No Key" },
+      ],
+      completed: [{ prestudyKey: "500001", createDatetime: "26.12.17 13:59", sunitKey: "9001", score: 95 }],
+      observedAt: "2026-12-27T10:00:00.000Z",
+    },
+  }, 0));
+  expect(goodRes.is).toBe("ok");
+  if (goodRes.is !== "ok") throw new Error("expected ok");
+  expect(goodRes.copy).toBeUndefined();
+  expect(goodRes.data).toEqual({
+    at: "2026-12-27T10:00:00.000Z",
+    films: [
+      { key: "500001", on: "2026-12-16", name: "1-7 Synthetic Unit", looked_at: true },
+      { key: "500002", on: "2024-02-29", name: "가".repeat(Math.floor(BYTES.title / bytesIn("가"))), looked_at: false },
+      { key: "500003", on: "2000-01-01", name: "Epoch Unit", looked_at: false },
+    ],
+    unreadable: 3,
+  });
+  const dumped = JSON.stringify(goodRes);
+  for (const forbidden of ["Secret", "video.mp4", "score", "sunitKey", "waiting", "summary"]) expect(dumped).not.toContain(forbidden);
+
+  expect(judge("read.prestudy", said({ ok: true, status: "ok", command: "prestudy", cache: { hit: true, source: "local_cache" }, data: { mode: "list", studentPrestudy: [], completed: [], observedAt: "2026-12-27T10:00:00.000Z" } }, 0)))
+    .toEqual({ is: "ok", data: { at: "2026-12-27T10:00:00.000Z", films: [] }, copy: true });
+  expect(judge("read.prestudy", said({ ok: true, status: "ok", command: "prestudy", data: { mode: "list", studentPrestudy: [], completed: [], observedAt: "2026-12-27T10:00:00.000Z" } }, 0)))
+    .toEqual({ is: "ok", data: { at: "2026-12-27T10:00:00.000Z", films: [] }, copy: true });
+  expect(judge("read.prestudy", said({ ok: false, status: "refused", exitCode: 2, reasonCode: "prestudy_failed", data: { secret: "leaked" } }, 2)))
+    .toEqual({ is: "refused", code: "prestudy_failed" });
+  expect(judge("read.prestudy", said({ ok: true, status: "ok", command: "prestudy", data: { mode: "list", completed: [], observedAt: "2026-12-27T10:00:00.000Z" } }, 0)))
+    .toEqual({ is: "refused", code: "answer_changed_its_form", away: true });
+  expect(judge("read.prestudy", said({ ok: true, status: "ok", command: "prestudy", data: { mode: "list", studentPrestudy: null, completed: [], observedAt: "2026-12-27T10:00:00.000Z" } }, 0)))
+    .toEqual({ is: "refused", code: "answer_changed_its_form", away: true });
 });

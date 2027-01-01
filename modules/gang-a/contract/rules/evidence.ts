@@ -3,9 +3,14 @@ import { z } from "zod";
 import { BYTES, bytesIn, cutBytes, within } from "../bounds.ts";
 import { canonical } from "../canonical.ts";
 import { BOUNDS } from "../messages/api.ts";
+import type { PrestudyFilm } from "../ops/table.ts";
+import { addDays } from "../rules.ts";
 import { dayIn, isWrong } from "../store/making.ts";
 import type { StoredObject } from "../store/memory.ts";
 
+/** R97: keep only pre-study films of the last 60 days, at most 40 per pupil. */
+export const PRESTUDY_DAYS = 60;
+export const PRESTUDY_MOST = 40;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** Room for the `{ evidence: ... }` wrapper inside `BOUNDS.beside`, matching `besideOf`. */
 const EVIDENCE_BYTES = BOUNDS.beside - 64;
@@ -35,6 +40,22 @@ export const evidenceSittingSchema = z.object({
   unmarked: z.array(z.number().int()),
   first: z.boolean().nullable(),
 });
+export const evidenceFilmSchema = z.object({
+  key: within(BYTES.thing, 1),
+  on: z.string().regex(DAY_RE),
+  name: within(BYTES.title, 0),
+  looked_at: z.boolean(),
+  on_the_day: z.literal(true).optional(),
+});
+export const evidenceFilmsSchema = z.object({
+  as_of: z.string().nullable(),
+  copy: z.literal(true).optional(),
+  failed: within(BYTES.code, 1).optional(),
+  list: z.array(evidenceFilmSchema),
+  more: z.literal(true).optional(),
+  /** So many entries of the LMS had no day or key that can be read: whether one is since the homework is not known. */
+  unreadable: z.number().int().min(1).optional(),
+});
 export const evidenceSchema = z.object({
   as_of: z.string().nullable(),
   failed: within(BYTES.code, 1).optional(),
@@ -44,10 +65,13 @@ export const evidenceSchema = z.object({
   units: z.array(evidenceUnitSchema),
   sittings: z.array(evidenceSittingSchema),
   named: z.array(within(BYTES.thing, 1)).optional(),
+  films: evidenceFilmsSchema.optional(),
 });
 export type Evidence = z.infer<typeof evidenceSchema>;
 export type EvidenceUnit = z.infer<typeof evidenceUnitSchema>;
 export type EvidenceSitting = z.infer<typeof evidenceSittingSchema>;
+export type EvidenceFilm = z.infer<typeof evidenceFilmSchema>;
+export type EvidenceFilms = z.infer<typeof evidenceFilmsSchema>;
 
 export interface BookRow {
   key: string;
@@ -63,12 +87,21 @@ export interface EvidenceReading {
   copy?: boolean | undefined;
   part?: boolean | undefined;
 }
+export interface PrestudyReading {
+  at: string;
+  copy?: boolean | undefined;
+  failed?: string | undefined;
+  unreadable?: number | undefined;
+  cut_on?: string | undefined;
+  films: readonly PrestudyFilm[];
+}
 export interface EvidenceInput {
   homework: { key: string; revision?: string; props: Readonly<Record<string, unknown>> };
   sittings: readonly StoredObject[];
   answers: readonly StoredObject[];
   book: readonly BookRow[];
   reading: EvidenceReading | null;
+  prestudy?: PrestudyReading | null;
   today: string;
   whole: boolean;
 }
@@ -100,10 +133,88 @@ function seoulReadOn(utc: unknown): string {
   return dayIn(utc);
 }
 
-export function evidenceFailed(o: { homework: EvidenceInput["homework"]; reading: EvidenceReading | null; code: string }): Evidence {
+/** Keep only films from the last 60 days (`on >= today - 60 days`), newest first, at most 40. `cut_on`: newest day of a dropped film. */
+export function trimPrestudy(films: readonly PrestudyFilm[], today: string): { films: PrestudyFilm[]; cut_on?: string } {
+  if (!isDay(today)) return { films: [] };
+  const cutoff = addDays(today, -PRESTUDY_DAYS);
+  const kept: PrestudyFilm[] = [];
+  let cut_on: string | undefined;
+  const drop = (f: PrestudyFilm): void => { if (isDay(f.on) && (cut_on === undefined || f.on > cut_on)) cut_on = f.on; };
+  const sorted = [...films]
+    .filter((f) => {
+      if (isDay(f.on) && f.on >= cutoff) return true;
+      drop(f);
+      return false;
+    })
+    .sort((a, b) => (b.on < a.on ? -1 : b.on > a.on ? 1 : b.key < a.key ? -1 : b.key > a.key ? 1 : 0));
+  for (let i = 0; i < sorted.length; i++) {
+    if (i < PRESTUDY_MOST) kept.push(sorted[i]!);
+    else drop(sorted[i]!);
+  }
+  return { films: kept, ...(cut_on !== undefined ? { cut_on } : {}) };
+}
+
+/** True when a homework's `parts` asks for a pre-study film (`how: "preview_video"`). */
+export function hasPreviewVideo(parts: unknown): boolean {
+  let list: unknown = parts;
+  if (typeof list === "string") {
+    try { list = JSON.parse(list); } catch { return false; }
+  }
+  return Array.isArray(list) && list.some((p) => p !== null && typeof p === "object" && (p as Record<string, unknown>)["how"] === "preview_video");
+}
+
+function filmsMeta(prestudy: PrestudyReading | null | undefined): Pick<EvidenceFilms, "as_of" | "copy" | "failed" | "unreadable"> {
+  const as_of = prestudy !== null && prestudy !== undefined && prestudy.at !== "" ? prestudy.at : null;
+  const failed = prestudy?.failed !== undefined && prestudy.failed !== "" ? cutBytes(prestudy.failed, BYTES.code) : undefined;
+  const copy = prestudy?.copy === true ? (true as const) : undefined;
+  const unreadable = prestudy?.unreadable ?? 0;
+  return { as_of, ...(copy !== undefined ? { copy } : {}), ...(failed !== undefined ? { failed } : {}), ...(unreadable > 0 ? { unreadable } : {}) };
+}
+
+function filmsList(prestudy: PrestudyReading | null | undefined, given_on: string): EvidenceFilm[] {
+  if (!given_on || !prestudy) return [];
+  return prestudy.films
+    .filter((f) => isDay(f.on) && f.on >= given_on)
+    .sort((a, b) => (b.on < a.on ? -1 : b.on > a.on ? 1 : b.key < a.key ? -1 : b.key > a.key ? 1 : 0))
+    .map((f) => ({
+      key: f.key,
+      on: f.on,
+      name: cutBytes(f.name, BYTES.title),
+      looked_at: f.looked_at,
+      ...(f.on === given_on ? { on_the_day: true as const } : {}),
+    }));
+}
+
+const buildFilms = (meta: Pick<EvidenceFilms, "as_of" | "copy" | "failed" | "unreadable">, list: readonly EvidenceFilm[], more: boolean): EvidenceFilms => ({
+  ...meta,
+  list: [...list],
+  ...(more ? { more: true as const } : {}),
+});
+
+const fits = (ev: Evidence): boolean => bytesIn(canonical({ evidence: ev })) <= EVIDENCE_BYTES;
+const wasCut = (prestudy: PrestudyReading | null | undefined, given_on: string): boolean =>
+  given_on !== "" && isDay(prestudy?.cut_on) && prestudy!.cut_on >= given_on;
+
+function fitFilms(base: Omit<Evidence, "films">, fMeta: Pick<EvidenceFilms, "as_of" | "copy" | "failed" | "unreadable">, allFilms: readonly EvidenceFilm[], cut = false): Evidence {
+  const full: Evidence = { ...base, films: buildFilms(fMeta, allFilms, cut) };
+  if (fits(full) || allFilms.length === 0) return full;
+  const candidate = (count: number): Evidence => ({ ...base, films: buildFilms(fMeta, allFilms.slice(0, count), true) });
+  let lo = 0, hi = allFilms.length - 1, best = candidate(0);
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const next = candidate(mid);
+    if (fits(next)) { best = next; lo = mid + 1; }
+    else hi = mid - 1;
+  }
+  return best;
+}
+
+export function evidenceFailed(o: { homework: EvidenceInput["homework"]; reading: EvidenceReading | null; prestudy?: PrestudyReading | null; code: string }): Evidence {
   const given_on = isDay(o.homework.props["given_on"]) ? o.homework.props["given_on"] : "";
   const failed = cutBytes(o.code.trim(), BYTES.code) || "read_failed";
-  return { ...readingMeta(o.reading), failed, whole: false, given_on, units: [], sittings: [] };
+  const base = { ...readingMeta(o.reading), failed, whole: false, given_on, units: [], sittings: [] };
+  if (!hasPreviewVideo(o.homework.props["parts"])) return base;
+  return fitFilms(base, filmsMeta(o.prestudy), filmsList(o.prestudy, given_on), wasCut(o.prestudy, given_on));
 }
 
 export function evidenceOf(o: EvidenceInput): Evidence {
@@ -111,7 +222,11 @@ export function evidenceOf(o: EvidenceInput): Evidence {
   const given_on = isDay(hwProps["given_on"]) ? hwProps["given_on"] : "";
   const meta = readingMeta(o.reading);
   const isWhole = o.whole && o.reading?.part !== true;
-  if (!given_on) return { ...meta, whole: isWhole, given_on: "", units: [], sittings: [] };
+  const wantsFilms = hasPreviewVideo(hwProps["parts"]);
+  const fMeta = filmsMeta(o.prestudy);
+  const cut = wantsFilms && wasCut(o.prestudy, given_on);
+  if (!given_on) return { ...meta, whole: isWhole, given_on: "", units: [], sittings: [], ...(wantsFilms ? { films: buildFilms(fMeta, [], false) } : {}) };
+  const allFilms = wantsFilms ? filmsList(o.prestudy, given_on) : [];
 
   const bookMap = new Map<string, { title: string; number: string; parent: string }>();
   for (const row of o.book) {
@@ -218,7 +333,7 @@ export function evidenceOf(o: EvidenceInput): Evidence {
     return a.sitting.key < b.sitting.key ? -1 : a.sitting.key > b.sitting.key ? 1 : 0;
   });
 
-  const build = (kept: readonly typeof entries[number][], whole: boolean): Evidence => {
+  const build = (kept: readonly typeof entries[number][], whole: boolean, list: readonly EvidenceFilm[] = allFilms, more = cut): Evidence => {
     const units: EvidenceUnit[] = unitKeys.map((k) => {
       const before = unitMap.get(k)?.before;
       return { key: k, title: bookMap.get(k)?.title ?? "", sittings: [], ...(before !== undefined ? { before } : {}), on_the_day: [] };
@@ -240,10 +355,10 @@ export function evidenceOf(o: EvidenceInput): Evidence {
       units,
       sittings: kept.map((e) => e.sitting),
       ...(named.length > 0 ? { named } : {}),
+      ...(wantsFilms ? { films: buildFilms(fMeta, list, more) } : {}),
     };
   };
 
-  const fits = (ev: Evidence): boolean => bytesIn(canonical({ evidence: ev })) <= EVIDENCE_BYTES;
   const full = build(entries, isWhole);
   if (fits(full)) return full;
 
@@ -267,12 +382,23 @@ export function evidenceOf(o: EvidenceInput): Evidence {
     return build(entries.filter((_, i) => keepSet.has(i)), false);
   };
 
-  let lo = 0, hi = entries.length - 1, best = pick(0);
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    const candidate = pick(mid);
-    if (fits(candidate)) { best = candidate; lo = mid + 1; }
-    else hi = mid - 1;
+  // Cut sittings first (whole: false only for sittings), then oldest films (films.more: true), then trailing units.
+  let best: Evidence;
+  if (entries.length > 0) {
+    let lo = 0, hi = entries.length - 1;
+    best = pick(0);
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const candidate = pick(mid);
+      if (fits(candidate)) { best = candidate; lo = mid + 1; }
+      else hi = mid - 1;
+    }
+  } else {
+    best = full;
+  }
+  if (!fits(best) && allFilms.length > 0) {
+    const { films: _drop, ...base } = best;
+    best = fitFilms(base, fMeta, allFilms, cut);
   }
   while (best.units.length > 0 && !fits(best)) {
     best = { ...best, units: best.units.slice(0, -1) };
