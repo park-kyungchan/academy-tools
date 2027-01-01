@@ -5,7 +5,7 @@ A journal is one append-only JSON-lines file a selection, kept in the private wo
   <days>/<YYYYMMDD>/selection-<kind>-<label>.jsonl
 Usage:
   selection_journal.py check <journal> [--names <file>]
-  selection_journal.py find <lecture_key>... --days <dir>
+  selection_journal.py find <lecture_key>... --days <dir> [--journal <journal>]
   selection_journal.py session <journal> --days <dir> [--attempts <attempt ledger of edu-ops>]
 Contract: specs/item-selection/journal.md (academy-tools).
 This guards against mistakes, not against an adversary: every private path is an argument, none is named here.
@@ -17,7 +17,7 @@ import re
 import stat
 import sys
 import unicodedata
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 TEXT_MAX = 400
@@ -46,6 +46,8 @@ VARIANTS = {"obj", "sbj", "des", "any"}
 IMPACTS = {"exclude", "caveat", "with_passage", "none"}
 EXAM_ROUTES = {"exam_save", "exam_pool_save", "exam_assign"}
 ROUTES = EXAM_ROUTES | {"dailyrecord"}
+READ_KEYS_MAX = 200  # of 12 digits each: a read line stays under LINE_MAX
+JOURNAL = re.compile(r"^selection-(?:monthly|clinic|homework)-[^/\s:]+\.jsonl$")
 
 
 def utc_second(v):
@@ -121,7 +123,8 @@ def cite(v):
 FIELDS = {
     "issue": ({"lecture_key": key, "variant": lambda v: one_of(v, VARIANTS), "code": lambda v: isinstance(v, str) and CODE.fullmatch(v) is not None,
                "detail": text, "source": source, "impact": lambda v: one_of(v, IMPACTS)},
-              {"found_by": lambda v: one_of(v, {"agent", "teacher"}), "told_at": utc_second}),
+              {"found_by": lambda v: one_of(v, {"agent", "teacher"}), "told_at": utc_second,
+               "told_in": lambda v: isinstance(v, str) and REQUEST.fullmatch(v) is not None}),
     "unit": ({"lecture_key": key, "variant": lambda v: one_of(v, VARIANTS), "statement": text, "data": text, "logic": text,
               "action": text, "security": text, "item_sources": lambda v: strings(v, 1, 4, source), "theory_sources": theory}, {}),
     "choice": ({"slot": slot, "request": lambda v: isinstance(v, str) and REQUEST.fullmatch(v) is not None},
@@ -129,7 +132,7 @@ FIELDS = {
                 "reason": text, "reason_unavailable": is_true, "withdrawn": is_true}),
     "result": ({"slot": slot, "ordinal": lambda v: count(v) and v > 0, "correct": count, "total": lambda v: count(v) and v > 0,
                 "wrong_student_keys": lambda v: strings(v, 0, 200, key), "source": lambda v: source(v) or marking(v),
-                "observed_at": utc_second}, {"paper": key}),
+                "observed_at": utc_second}, {"paper": key, "request": lambda v: isinstance(v, str) and REQUEST.fullmatch(v) is not None}),
     "shown": ({"slot": slot, "lecture_key": key, "variant": lambda v: one_of(v, VARIANTS), "read_at": utc_second},
               {"examtext_key": lambda v: count(v) or v == "0" or key(v), "passage_shown": is_true,
                "set_keys": lambda v: strings(v, 1, 20, key), "cites": lambda v: strings(v, 0, 40, cite), "asked": is_true}),
@@ -137,6 +140,7 @@ FIELDS = {
     "write": ({"route": lambda v: isinstance(v, str) and CODE.fullmatch(v) is not None, "plan": lambda v: isinstance(v, str) and SHA.fullmatch(v) is not None,
                "request": lambda v: isinstance(v, str) and REQUEST.fullmatch(v) is not None, "approved_at": utc_second,
                "readback": lambda v: one_of(v, {"confirmed", "uncertain", "not_found"})}, {}),
+    "read": ({"lecture_keys": lambda v: strings(v, 1, READ_KEYS_MAX, key)}, {}),  # written by find --journal only
 }
 
 
@@ -224,6 +228,8 @@ def checked(raw, names):
         return "result: correct is more than total", None
     if kind == "result" and not marking(obj["source"]) and "paper" not in obj:
         return "result: missing field paper", None
+    if kind == "result" and marking(obj["source"]) != ("request" in obj):
+        return "result: request (where the teacher gave the marking) stands with a marking source, and only there", None
     if kind == "result" and marking(obj["source"]) and obj["correct"] + len({str(k) for k in obj["wrong_student_keys"]}) != obj["total"]:
         return "result: correct and wrong_student_keys do not add up to total", None
     return None, obj
@@ -232,6 +238,7 @@ def checked(raw, names):
 def read_journal(path, names=()):
     """(objects with line numbers, refusals); raises OSError when unreadable."""
     lines, refused = [], []
+    days = Path(path).resolve().parent.parent
     with open(path, "rb") as fh:
         for n, data in enumerate(fh, 1):
             try:
@@ -243,6 +250,8 @@ def read_journal(path, names=()):
                 refused.append((n, "empty line"))
                 continue
             why, obj = refusal(raw, names)
+            if not why and obj["kind"] == "result" and marking(obj["source"]) and not (days / obj["source"].split()[1]).is_dir():
+                why = "result: the day directory of its marking does not exist"
             if why:
                 refused.append((n, why))
             else:
@@ -251,7 +260,8 @@ def read_journal(path, names=()):
 
 
 def slot_state(lines):
-    """Per slot: its last choice line; per result line: 'current' or 'stale'; the count of superseded choice lines."""
+    """Per slot: its last choice line; per result line: 'current', 'stale' or 'replaced' (a later line gives the
+    same marking day of the same choice); the count of superseded choice lines."""
     last, result_state, attached, superseded = {}, {}, {}, 0
     for n, obj in lines:
         s = str(obj.get("slot")) if "slot" in obj else None
@@ -261,10 +271,16 @@ def slot_state(lines):
             last[s] = (n, obj)
         elif obj["kind"] == "result":
             attached[n] = last.get(s)
+    by_n, newest = dict(lines), {}
     for n, choice in attached.items():
         s = None if choice is None else str(choice[1]["slot"])
         current = choice is not None and last[s][0] == choice[0] and not choice[1].get("withdrawn")
         result_state[n] = "current" if current else "stale"
+        if current and marking(by_n[n]["source"]):
+            before = newest.get((s, by_n[n]["source"]))
+            if before:
+                result_state[before] = "replaced"
+            newest[s, by_n[n]["source"]] = n
     return last, result_state, attached, superseded
 
 
@@ -303,17 +319,38 @@ def cmd_check(path, names_path):
     return 1 if refused else 0
 
 
-def cmd_find(keys, days):
+def log_read(path, keys):
+    """Append the read of these keys in one write; a cut last line is closed first, so that it spoils only itself."""
+    at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    body = "".join(json.dumps({"kind": "read", "at": at, "lecture_keys": [int(k) for k in keys[i:i + READ_KEYS_MAX]]}) + "\n"
+                   for i in range(0, len(keys), READ_KEYS_MAX))
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
+    try:
+        size = os.fstat(fd).st_size
+        if size and os.pread(fd, 1, size - 1) != b"\n":
+            body = "\n" + body
+        os.write(fd, body.encode())
+    finally:
+        os.close(fd)
+
+
+def cmd_find(keys, days, journal=None):
     root = Path(days)
     if not root.is_dir():
         print(f"days directory unreadable: {days}", file=sys.stderr)
         return 2
-    hits = {k: [] for k in keys}
+    if journal is not None:
+        own = Path(journal).resolve()
+        if not JOURNAL.fullmatch(own.name) or own.parent.parent != root.resolve() or not own.parent.is_dir():
+            print("the journal is not a selection journal in a day directory under the days directory", file=sys.stderr)
+            return 2
+    hits, unread = {k: [] for k in keys}, False
     for path in sorted(root.glob("*/selection-*.jsonl")):
         try:
             lines, refused = read_journal(path)
         except (OSError, UnicodeDecodeError):
             print(f"skipped unreadable journal {path}", file=sys.stderr)
+            unread = True
             continue
         for n, why in refused:
             print(f"skipped {path}:{n}: {why}", file=sys.stderr)
@@ -337,6 +374,16 @@ def cmd_find(keys, days):
             print(f"{k}: none")
         for at, path, n, tag, obj in sorted(hits[k]):
             print(f"{path}:{n}{' ' + tag if tag else ''} {json.dumps(obj, ensure_ascii=False, sort_keys=True)}")
+    if journal is not None:
+        if unread:
+            print("read not logged: a journal was unreadable", file=sys.stderr)
+            return 2
+        try:
+            sys.stdout.flush()  # the lines leave the process before their read is claimed
+            log_read(own, keys)
+        except OSError as e:
+            print(f"read not logged: {e.strerror or e}", file=sys.stderr)
+            return 2
     return 0
 
 
@@ -372,7 +419,7 @@ def cmd_session(path, days, attempts=None):
     for j, (ls, _) in books.items():
         _, state, attached, _ = slot_state(ls)
         for n, st in state.items():
-            if st == "current":
+            if st != "stale":  # a corrected result was there from its first line on
                 with_result.setdefault(f"{j}:{attached[n][0]}", every[f"{j}:{n}"]["at"])
 
     # The last line of an item in a slot counts; its cites and the teacher's requests add up over all of them.
@@ -393,20 +440,34 @@ def cmd_session(path, days, attempts=None):
         print(f"slot {s}: candidates {len(keys)}, units {len(units)} (corpus {corpus}, reused {len(reused)}), more evidence asked {asked[s]}")
     last, _, _, _ = slot_state(lines)
     unseen = sum(1 for s, (_, o) in last.items() if not o.get("withdrawn") and (s, str(o["lecture_key"])) not in shown)
+    offered = sum(1 for s, (_, o) in last.items() for k in {str(k) for k in o.get("alternatives", [])} if (s, k) not in shown)
     dead = sum(1 for cs in cites.values() for c in cs if c not in every)
 
     # The first line of an item in a slot is its proposal: showing it again later never makes a late read an early one.
-    turns = {}
-    for o in (o for _, o in lines if o["kind"] == "shown"):
-        turns.setdefault((str(o["slot"]), str(o["lecture_key"])), []).append(o)
-    unread = sum(1 for (s, k), ts in turns.items() if min(t["read_at"] for t in ts) > ts[0]["at"] or any(
+    # Its read is the line that find --journal wrote above it, not the word of the shown line alone.
+    turns, reads, early = {}, set(), set()
+    for _, o in lines:
+        if o["kind"] == "read":
+            reads.update(map(str, o["lecture_keys"]))
+        elif o["kind"] == "shown":
+            place = str(o["slot"]), str(o["lecture_key"])
+            if place not in turns and place[1] in reads:
+                early.add(place)
+            turns.setdefault(place, []).append(o)
+    unread = sum(1 for (s, k), ts in turns.items() if (s, k) not in early or min(t["read_at"] for t in ts) > ts[0]["at"] or any(
         e["kind"] == "issue" and str(e["lecture_key"]) == k and e["at"] <= ts[0]["at"] and c not in cites[s, k] for c, e in earlier.items()))
     print(f"proposed items {len(shown)}, issue record read first {len(shown) - unread}")
-    issues = [o for _, o in lines if o["kind"] == "issue"]
-    missed = sum(1 for o in issues if o.get("found_by") == "teacher")
-    told = sum(1 for o in issues if o.get("found_by") == "agent" and "told_at" in o)
-    untold = len(issues) - missed - told
-    print(f"issues {len(issues)}: told to the teacher {told}, found by the teacher {missed}, unknown {untold}")
+    # One issue is one key, variant and code. Its last line counts (a correction is a new line), but a miss stays a miss.
+    issues, misses = {}, set()
+    for o in (o for _, o in lines if o["kind"] == "issue"):
+        name = str(o["lecture_key"]), o["variant"], o["code"]
+        issues[name] = o
+        if o.get("found_by") == "teacher":
+            misses.add(name)
+    told = [o for name, o in issues.items() if name not in misses and o.get("found_by") == "agent" and "told_at" in o]
+    untold = len(issues) - len(misses) - len(told)
+    print(f"issues {len(issues)}: told to the teacher {len(told)}, found by the teacher {len(misses)}, unknown {untold}; "
+          f"told with the request named {sum(1 for o in told if 'told_in' in o)}")
 
     def passage(o):
         return "" if o is None else str(o.get("examtext_key", ""))
@@ -438,11 +499,14 @@ def cmd_session(path, days, attempts=None):
           + (f"; exam sends in no journal {unlisted}" if attempts else "; attempt ledger not compared"))
     cited = {c for cs in cites.values() for c, at in cs.items() if c in earlier and c in with_result and with_result[c] <= at}
     print(f"earlier choices cited with their result {len(cited)}")
+    for c in sorted(cited):
+        print(f"cited {c}: slot {earlier[c]['slot']}, {earlier[c]['lecture_key']} {earlier[c]['variant']}")
 
     gaps = [(n, why) for n, why in (
         (len(refused), "refused lines (run check)"),
         (int(not shown), "no shown line, so nothing was measured"),
         (unseen, "chosen items without a shown line"),
+        (offered, "alternatives of a choice without a shown line"),
         (bare, "compared candidates without a unit"),
         (dead, "cites that name no accepted line"),
         (unread, "proposed items whose issue record was not read first"),
@@ -458,15 +522,18 @@ def cmd_session(path, days, attempts=None):
     return 1 if gaps else 0
 
 
-USAGE = ("usage: selection_journal.py check <journal> [--names <file>] | find <lecture_key>... --days <dir>"
+USAGE = ("usage: selection_journal.py check <journal> [--names <file>] | find <lecture_key>... --days <dir> [--journal <journal>]"
          " | session <journal> --days <dir> [--attempts <file>]")
 
 
 def main(argv):
     if argv[:1] == ["check"] and (len(argv) == 2 or (len(argv) == 4 and argv[2] == "--names")):
         return cmd_check(argv[1], argv[3] if len(argv) == 4 else None)
+    journal = None
+    if argv[:1] == ["find"] and len(argv) >= 6 and argv[-2] == "--journal":
+        journal, argv = argv[-1], argv[:-2]
     if argv[:1] == ["find"] and len(argv) >= 4 and argv[-2] == "--days" and all(KEY.fullmatch(k) for k in argv[1:-2]):
-        return cmd_find(list(dict.fromkeys(argv[1:-2])), argv[-1])
+        return cmd_find(list(dict.fromkeys(argv[1:-2])), argv[-1], journal)
     if argv[:1] == ["session"] and argv[2:3] == ["--days"] and (len(argv) == 4 or (len(argv) == 6 and argv[4] == "--attempts")):
         return cmd_session(argv[1], argv[3], argv[5] if len(argv) == 6 else None)
     print(USAGE, file=sys.stderr)
