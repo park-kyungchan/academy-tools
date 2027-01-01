@@ -27,14 +27,20 @@ An answer in free text can hold several fields and corrections to another studen
 2. A later change ("3번이 아니라 4번") changes that one point; show only the changed field.
 3. Everything left for another day (wrong items, a paper not taken, a check not done) gets a reminder in the same turn: `edu-academy-memory remind open` with the student, the next open lesson as `--lesson-date` and what is needed to do it (paper code, item numbers). Say which ones were opened. The teacher's word that it is for next time is enough; do not ask again.
 
-## 4. "발송까지" (teacher, 2026-12-22)
+## 4. Nothing goes out before the teacher has seen its final words (teacher, 2027-01-01)
 
-When the teacher says in this session that the work may go through to the sending ("발송까지 해", "계획 미리 승인할테니 발송까지 해"), that one word approves, for the students it names and this lesson date only, the StudyReport save and the Alimtalk send. Without it each has its own approval. A pre-approval that does not name the sending is not this word, nor is "스터디리포트 생성까지": each plan is then shown and approved. No time named means sending at once. The word does not cover the DailyRecord save itself: that needs the approval of its shown draft, which may be given in the same message once the draft was shown.
+The StudyReport save and the Alimtalk send each have an approval of their own, given after the plan was shown in this session in its final words: the texts as they will stand, the student, the date and the time of sending. An approval names that plan (its `planSha256`) and covers nothing else. When a plan is made again, for whatever reason, it is shown again and needs a new approval. The DailyRecord save needs the approval of its shown draft as before.
 
-Under that word, run each step with its own plan and its own `planSha256`, read each back, and report once at the end. Stop, show and ask before the next write when:
+An `alimtalk plan` holds no text: it names the report, the student and the time, and what the parent reads is the StudyReport behind it. So show beside it the texts and the assessments of that report: from the saved `studyreport plan` when the report was made from it in this session and nobody changed it since. When the report was made or changed by hand in the LMS, or you cannot tell, ask the teacher to open it there, and send only after he says that he has read it. Without the words, an approval of the plan is not an approval of the message.
+
+His earlier rule of 2026-12-22, that one word ("발송까지 해", "계획 미리 승인할테니 발송까지 해") covers the save and the send, has ended. When he says it now, it means: go on without a pause between the steps, show each plan as soon as it stands, and wait there for its approval. Never take it as the approval of a text that he has not seen, and never send on it.
+
+A text message to a parent is not sent by an agent at all: prepare the wording and the number, and he presses send himself.
+
+Run each step with its own plan and its own `planSha256` and read each back. Stop, show and ask before the next write also when:
 - `total_eval` or any field needs the teacher;
 - the text of a plan differs from the DailyRecord the teacher approved;
-- a plan carries a warning (the commands call some of them non-blocking; under this word they stop the run), or any command refuses (one refusal is expected: `alimtalk plan` answers `study_report_not_created` before the StudyReport exists; go on with `studyreport plan`), `alimtalk_already_sent` and `alimtalk_other_notice_unexplained` included (neither a resend nor an `--other-notice` is ever covered: each needs the teacher's word for the row the refusal names; `edu-ops alimtalk list <student>` shows what was sent);
+- a plan carries a warning, or any command refuses (one refusal is expected: `alimtalk plan` answers `study_report_not_created` before the StudyReport exists; go on with `studyreport plan`), `alimtalk_already_sent` and `alimtalk_other_notice_unexplained` included (a resend and an `--other-notice` each need the teacher's word for the row the refusal names; `edu-ops alimtalk list <student>` shows what was sent);
 - a save or send answers `unverified`: reconcile or read back first, never repeat;
 - the student, date or time of sending is not the one the teacher named.
 
